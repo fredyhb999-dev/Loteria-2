@@ -30,7 +30,7 @@ Esta prueba se hace en vivo con 5 celulares y la pantalla grande. Primero se rev
 
 ## Prueba opcional del toque de Fredy
 
-En el celular de Fredy, toca su nombre en el saludo cinco veces seguidas. Debe aparecer «Activado». Cuando salga una carta que esté en sus tablas, debe marcarse sola; si completa un modo activo o la Llena, debe reclamar solo. Cinco toques más lo desactivan y aparece «Desactivado».
+En el celular de Fredy, toca su nombre en el saludo cinco veces seguidas. Debe aparecer «Activado». Cuando salga una carta que esté en sus tablas, debe marcarse sola; si completa un modo activo o la Llena, debe reclamar solo unos 3 segundos después, no al instante. Cinco toques más lo desactivan y aparece «Desactivado».
 
 ## Prueba opcional de baraja agotada y Llena
 

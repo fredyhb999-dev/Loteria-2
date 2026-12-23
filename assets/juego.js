@@ -34,8 +34,11 @@ let avisoJuegoTimer = null;
 let autoMarca = localStorage.getItem("lot2_auto_marca") === "1";
 let autoOcupado = false;
 let autoPendiente = false;
+let autoReclamoTimer = null;
 let toquesNombre = 0;
 let toquesNombreTimer = null;
+
+const AUTO_RECLAMO_ESPERA_MS = 3000;
 
 const ui = { ocupado: false, error: "" };
 
@@ -255,6 +258,7 @@ function alternarAutoMarca() {
   localStorage.setItem("lot2_auto_marca", autoMarca ? "1" : "0");
   avisoJuego(autoMarca ? "Activado" : "Desactivado");
   if (autoMarca) autoIntentar();
+  else cancelarAutoReclamo();
 }
 
 function tablasEfectivas() {
@@ -303,6 +307,7 @@ async function autoMarcarTablas() {
 }
 
 async function autoReclamar() {
+  if (!autoMarca || !esFredy()) return;
   if (!juego || juego.fase !== FASES.JUEGO || juego.terminada) return;
   const lista = tablasEfectivas();
   if (!lista.length) return;
@@ -329,6 +334,64 @@ async function autoReclamar() {
   if (primero) mostrarReclamo(primero);
 }
 
+function hayReclamoDisponible() {
+  if (!juego || juego.fase !== FASES.JUEGO || juego.terminada) return false;
+  const lista = tablasEfectivas();
+  if (!lista.length) return false;
+  const anuncio = juego.anuncio;
+  const abierto = !!(anuncio && anuncio.abierto);
+  const modosGanados = juego.modos || {};
+  const activos = modosActivosDe(juego);
+  for (const t of lista) {
+    const previo = abierto ? (anuncio.reclamos || []).find((x) => x.boardId === t.id) : null;
+    if (previo && previo.absoluto) continue;
+    const analisis = analizarTablero(t, juego.cantadas);
+    if (abierto && anuncio.absoluto && !analisis.absoluto) continue;
+    const yaReclamados = previo ? (previo.modos || []) : [];
+    const disponibles = analisis.modos.filter((m) => activos.includes(m) && !modosGanados[m] && !yaReclamados.includes(m));
+    if (analisis.absoluto || disponibles.length) return true;
+  }
+  return false;
+}
+
+function cancelarAutoReclamo() {
+  if (autoReclamoTimer) {
+    clearTimeout(autoReclamoTimer);
+    autoReclamoTimer = null;
+  }
+}
+
+function ejecutarAutoReclamo() {
+  autoReclamoTimer = null;
+  if (!autoMarca || !esFredy()) return;
+  if (!juego || juego.fase !== FASES.JUEGO || juego.terminada) return;
+  if (autoOcupado) {
+    autoReclamoTimer = setTimeout(ejecutarAutoReclamo, 200);
+    return;
+  }
+  autoOcupado = true;
+  autoPendiente = false;
+  (async () => {
+    try {
+      await autoReclamar();
+    } catch (e) {
+      /* El automático no interrumpe la partida si algo falla. */
+    } finally {
+      autoOcupado = false;
+      if (autoPendiente) autoIntentar();
+    }
+  })();
+}
+
+function programarAutoReclamo() {
+  if (!hayReclamoDisponible()) {
+    cancelarAutoReclamo();
+    return;
+  }
+  if (autoReclamoTimer) return;
+  autoReclamoTimer = setTimeout(ejecutarAutoReclamo, AUTO_RECLAMO_ESPERA_MS);
+}
+
 function autoIntentar() {
   if (!autoMarca || !esFredy() || !store || !juego || !genteListo || !tablerosListo) return;
   if (juego.fase !== FASES.JUEGO || juego.terminada) return;
@@ -341,7 +404,7 @@ function autoIntentar() {
   (async () => {
     try {
       await autoMarcarTablas();
-      await autoReclamar();
+      programarAutoReclamo();
     } catch (e) {
       /* El automático no interrumpe la partida si algo falla. */
     } finally {

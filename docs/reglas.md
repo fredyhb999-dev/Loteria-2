@@ -109,7 +109,7 @@ En cada ronda solo se pueden reclamar los modos elegidos por el encargado; la Ll
 - El precio de la tabla y los porcentajes solo se pueden cambiar en la fase de entrada o en la fase terminada. El paso de cartas, los segundos, las rimas, la voz y el reverso se pueden cambiar en cualquier fase.
 - El encargado debe entrar a la ronda como los demás para que su celular muestre el control. En su celular aparecen las acciones de cada fase: cerrar la entrada, confirmar modos, sacar cartas o pausar el tiempo, cerrar reclamos, terminar la ronda, pasar a la siguiente ronda, mostrar u ocultar el ranking, terminar el juego y quitar el anuncio de la Llena.
 - El celular del encargado tiene **Comenzar juego nuevo** en todas las fases, con doble confirmación.
-- **Toque especial de Fredy**: en el celular de Fredy, tocar su nombre en el saludo cinco veces seguidas (con menos de 2 segundos entre toques) activa o desactiva el marcado automático. Mientras está activo, sus tablas marcan solas las cartas que ya salieron y reclama Lotería o Llena cuando corresponde. El ajuste se recuerda solo en ese celular.
+- **Toque especial de Fredy**: en el celular de Fredy, tocar su nombre en el saludo cinco veces seguidas (con menos de 2 segundos entre toques) activa o desactiva el marcado automático. Mientras está activo, sus tablas marcan solas las cartas que ya salieron. Si se completa un modo activo o la Llena, el reclamo se hace solo 3 segundos después de detectarlo, para que Fredy alcance a ver la carta. El ajuste se recuerda solo en ese celular.
 - El reverso de las cartas se elige en el panel, del Reverso 1 al Reverso 5. La tele lo aplica al guardar.
 - Las acciones delicadas piden confirmación. «Comenzar juego nuevo» pide doble confirmación.
 
