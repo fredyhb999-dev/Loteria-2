@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061923">
+<title>Lotería 2 · Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;0,9..144,900;1,9..144,600;1,9..144,700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/estilos.css">
+<link rel="icon" href="assets/icono.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/icono.png">
+</head>
+<body class="panel-admin">
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">★</span>
+    <div>
+      <strong>Lotería 2</strong>
+      <small>Panel de configuración</small>
+    </div>
+  </div>
+  <span class="badge">Panel</span>
+  <span class="estado-base" data-estado-base>Conectando…</span>
+</header>
+
+<main id="app" class="pantalla">
+  <section class="panel">
+    <h1>Panel <em>de configuración</em></h1>
+    <p class="micro">Aquí se registran los invitados y se ajusta la partida. El juego se controla desde el celular del encargado.</p>
+    <div class="fichas">
+      <div class="ficha"><span>Registrados</span><b data-total>0</b></div>
+      <div class="ficha"><span>Ya entraron</span><b data-entro>0</b></div>
+      <div class="ficha"><span>Ronda</span><b data-ronda>1</b></div>
+    </div>
+    <p class="micro" id="estadoPanel">Cargando el estado del juego…</p>
+
+    <div class="lista-cabecera">
+      <h2>Invitados</h2>
+      <div class="acciones-lista">
+        <button id="btnVaciar" class="btn fantasma btn-chico" type="button" disabled>Vaciar lista</button>
+      </div>
+    </div>
+    <p class="micro" id="notaInvitados">Los invitados se pueden agregar o quitar en la entrada o cuando la ronda terminó.</p>
+    <form id="formInvitado" class="form-fila" autocomplete="off">
+      <label class="sr-only" for="nombreInvitado">Nombre del invitado</label>
+      <input id="nombreInvitado" type="text" maxlength="30" placeholder="Nombre del invitado" required disabled>
+      <button class="btn oro" type="submit" disabled>Agregar</button>
+    </form>
+    <div id="avisoPanel" class="aviso-panel" hidden></div>
+    <ul id="listaInvitados" class="lista-gente"></ul>
+
+    <div class="lista-cabecera"><h2>Encargado</h2></div>
+    <p class="micro" id="adminActual">Sin encargado: elige uno para que pueda controlar la partida.</p>
+    <p class="micro">El encargado cierra la entrada, elige los modos, controla las cartas, cierra reclamos y decide si hay otra ronda desde su celular. También juega con su propia tabla.</p>
+    <div class="form-fila">
+      <label class="sr-only" for="adminSelect">Encargado</label>
+      <select id="adminSelect" disabled></select>
+      <button id="btnAsignarAdmin" class="btn oro" type="button" disabled>Asignar encargado</button>
+    </div>
+
+    <div class="lista-cabecera"><h2>Ajustes de la ronda</h2></div>
+    <p class="micro" id="notaAjustes">El precio y los porcentajes se pueden cambiar en la entrada o cuando la ronda terminó.</p>
+    <div class="form-fila">
+      <label class="sr-only" for="precioTabla">Precio de la tabla</label>
+      <input id="precioTabla" type="number" min="0" step="10" inputmode="numeric" placeholder="Precio de la tabla" disabled>
+      <button id="btnGuardarPrecio" class="btn oro" type="button" disabled>Guardar precio</button>
+    </div>
+
+    <div class="porcentajes">
+      <label>Chorro <input id="pctLinea" type="number" min="0" max="99" step="1" inputmode="numeric" disabled></label>
+      <label>Esquina <input id="pctEsquina" type="number" min="0" max="99" step="1" inputmode="numeric" disabled></label>
+      <label>Tache <input id="pctTache" type="number" min="0" max="99" step="1" inputmode="numeric" disabled></label>
+      <label>Marco <input id="pctMarco" type="number" min="0" max="99" step="1" inputmode="numeric" disabled></label>
+      <label>Llena <input id="pctAbsoluto" type="number" min="1" max="99" step="1" inputmode="numeric" disabled></label>
+    </div>
+    <button id="btnGuardarPct" class="btn" type="button" disabled>Guardar porcentajes</button>
+    <p class="micro" id="pctNota">Los cuatro modos más la Llena deben sumar 100 %, y cada modo debe valer menos que la Llena. En cada ronda se reparten entre los modos elegidos y la Llena absorbe el redondeo.</p>
+    <div id="avisoAjustes" class="aviso-panel" hidden></div>
+
+    <div class="lista-cabecera"><h2>Paso de cartas</h2></div>
+    <div class="form-fila">
+      <label class="sr-only" for="modoCarta">Paso de cartas</label>
+      <select id="modoCarta" disabled>
+        <option value="manual">Manual</option>
+        <option value="tiempo">Por tiempo</option>
+      </select>
+      <label class="sr-only" for="segundosCarta">Segundos por carta</label>
+      <input id="segundosCarta" type="number" min="10" max="180" step="5" inputmode="numeric" value="30" disabled>
+      <button id="btnGuardarModoCarta" class="btn oro" type="button" disabled>Guardar</button>
+    </div>
+    <p class="micro" id="notaModoCarta">Manual: el encargado saca cada carta desde su celular.</p>
+
+    <div class="lista-cabecera"><h2>Rimas y voz</h2></div>
+    <div class="form-fila">
+      <label class="sr-only" for="rimasVersion">Versión de rimas</label>
+      <select id="rimasVersion" disabled>
+        <option value="2">Versión 2</option>
+        <option value="1">Versión 1</option>
+      </select>
+      <label class="sr-only" for="vozTele">Voz de la tele</label>
+      <select id="vozTele" disabled>
+        <option value="femenina">Femenina</option>
+        <option value="masculina">Masculina</option>
+      </select>
+      <button id="btnGuardarRimasVoz" class="btn oro" type="button" disabled>Guardar</button>
+    </div>
+    <p class="micro" id="notaRimasVoz">La tele usa la versión 2 con voz femenina.</p>
+
+    <div class="lista-cabecera"><h2>Reverso de las cartas</h2></div>
+    <div class="form-fila">
+      <label class="sr-only" for="reversoCarta">Reverso de las cartas</label>
+      <select id="reversoCarta" disabled></select>
+      <button id="btnGuardarReverso" class="btn oro" type="button" disabled>Guardar</button>
+      <img id="previewReverso" class="reverso-preview" src="assets/reversos/reverso5.jpg" alt="">
+    </div>
+    <p class="micro" id="notaReverso">La tele usa el Reverso 5.</p>
+
+    <div class="lista-cabecera"><h2>Enlace de entrada</h2></div>
+    <div class="qr-enlace">
+      <div>
+        <span class="micro">Compártelo con quien juegue desde otro celular</span>
+        <code id="urlEntrada">—</code>
+      </div>
+      <button id="btnCopiar" class="btn fantasma btn-chico" type="button">Copiar</button>
+    </div>
+    <p class="micro">El QR aparece en la tele mientras la entrada está abierta.</p>
+
+    <div class="lista-cabecera"><h2>Nueva partida</h2></div>
+    <p class="micro">Reinicia todo para empezar de cero: devuelve el saldo de cada invitado a su valor inicial, borra los premios y todas las tablas, pone la ronda en 1 y vuelve a la entrada. Conserva los invitados, los ajustes y el encargado.</p>
+    <button id="btnComenzarJuego" class="btn peligro btn-ancho" type="button" disabled>Comenzar juego nuevo</button>
+    <div id="avisoNueva" class="aviso-panel" hidden></div>
+
+    <nav class="links-base">
+      <a href="index.html">Entrada</a>
+      <a href="tele.html">Tele</a>
+    </nav>
+  </section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="assets/datos.js"></script>
+<script src="assets/nucleo.js"></script>
+<script src="assets/base.js"></script>
+<script src="assets/preparacion.js"></script>
+<script src="assets/control.js"></script>
+<script src="assets/panel.js"></script>
+</body>
+</html>

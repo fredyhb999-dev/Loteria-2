@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061923">
+<title>Lotería 2 · Tele</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;0,9..144,900;1,9..144,600;1,9..144,700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/estilos.css">
+<link rel="icon" href="assets/icono.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/icono.png">
+</head>
+<body class="con-fondo fondo-tele tele">
+<header class="tele-top">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">★</span>
+    <div>
+      <strong>Lotería 2</strong>
+      <small>Pantalla grande</small>
+    </div>
+  </div>
+  <button id="btnSonido" class="btn fantasma btn-chico" type="button">Activar sonido</button>
+  <button id="btnPantallaCompleta" class="btn fantasma btn-chico btn-pantalla-completa" type="button" aria-label="Pantalla completa" aria-pressed="false" hidden>
+    <svg class="pantalla-icono" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="pantalla-texto">Pantalla completa</span>
+  </button>
+  <span class="estado-base" data-estado-base>Conectando…</span>
+</header>
+
+<div class="tele-marco" aria-hidden="true">
+  <img class="baraja-reverso" src="assets/reversos/reverso5.jpg" alt="">
+</div>
+
+<div id="cartaViva" class="carta-viva" hidden></div>
+
+<div id="anuncioGanador" class="anuncio-ganador" hidden>
+  <canvas id="fuegos" class="fuegos" aria-hidden="true"></canvas>
+  <div class="anuncio-caja">
+    <p class="kicker" id="anuncioKicker">Lotería</p>
+    <h2 id="anuncioTitulo">¡Ganador!</h2>
+    <div id="anuncioDetalle" class="anuncio-detalle"></div>
+    <p class="micro" id="anuncioPie"></p>
+  </div>
+</div>
+
+<div id="rankingTele" class="ranking-tele" hidden>
+  <div class="anuncio-caja">
+    <p class="kicker">Fin del juego</p>
+    <h2>Ranking del juego</h2>
+    <div id="rankingTeleDetalle" class="anuncio-detalle"></div>
+    <p class="micro">Gracias por jugar.</p>
+  </div>
+</div>
+
+<div class="tele-lateral">
+  <div id="teleModos" class="tele-modos" hidden>
+    <p class="kicker">Modos de la ronda</p>
+    <div id="modosTele" class="modos-caja"></div>
+  </div>
+</div>
+<div id="cartaTimerTele" class="carta-timer-tele" hidden></div>
+
+<div id="cuentaPanel" class="cuenta-panel" hidden>
+  <p class="kicker">La partida comienza</p>
+  <div class="cuenta-row">
+    <img src="assets/reloj.png" alt="">
+    <b id="cuentaNum">5</b>
+  </div>
+</div>
+
+<div id="qrPanel" class="qr-panel" hidden></div>
+
+<main id="app" class="tele-centro"></main>
+
+<footer class="tele-mensajes">
+  <p class="micro">
+    Invitados: <b data-invitados>0</b> ·
+    Ya entraron: <b data-entro>0</b> ·
+    Pozo: <b data-pozo>0 SC</b> ·
+    Listos: <b data-listos>0/0</b>
+  </p>
+  <p class="micro fuera-tele" data-fuera hidden></p>
+</footer>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="assets/datos.js"></script>
+<script src="assets/nucleo.js"></script>
+<script src="assets/base.js"></script>
+<script src="assets/preparacion.js"></script>
+<script src="assets/ganadores.js"></script>
+<script src="assets/control.js"></script>
+<script src="assets/tele.js"></script>
+</body>
+</html>

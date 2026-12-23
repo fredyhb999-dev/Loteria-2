@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061923">
+<title>Lotería 2 · Entrada</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;0,9..144,900;1,9..144,600;1,9..144,700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/estilos.css">
+<link rel="icon" href="assets/icono.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/icono.png">
+</head>
+<body class="con-fondo fondo-celular">
+<div class="entrada">
+  <div class="entrada-marca">
+    <img src="assets/icono.png" alt="" width="64" height="64">
+    <span class="badge">Lotería 2</span>
+  </div>
+  <h1>Lotería <em>2</em></h1>
+  <p class="micro">Elige tu nombre para entrar a la partida.</p>
+
+  <div id="app">
+    <section class="panel panel-entrada">
+      <div class="estado-base" data-estado-base>Conectando con la base…</div>
+      <div id="entradaContenido">
+        <p class="micro">Cargando invitados…</p>
+      </div>
+    </section>
+  </div>
+
+  <p class="pie">Lotería 2</p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="assets/datos.js"></script>
+<script src="assets/nucleo.js"></script>
+<script src="assets/base.js"></script>
+<script src="assets/entrada.js"></script>
+</body>
+</html>

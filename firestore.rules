@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /juego/{doc} {
+      allow read, write: if true;
+    }
+    match /gente/{doc} {
+      allow read, write: if true;
+    }
+    match /tableros/{doc} {
+      allow read, write: if true;
+    }
+  }
+}
