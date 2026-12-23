@@ -96,9 +96,9 @@ En cada ronda solo se pueden reclamar los modos elegidos por el encargado; la Ll
 
 - **Terminar ronda** (en las fases de tablas, modos, cuenta o juego, sin reclamo abierto): devuelve lo que quede del pozo en proporción a lo que puso cada quien en las tablas de esa ronda, borra las tablas de la ronda y pasa a la fase terminada. No reinicia saldos ni premios.
 - **Siguiente ronda** (solo en la fase terminada y si el juego no ha terminado): borra todas las tablas, limpia las marcas de «ya entró», «listo» y «fuera» de todos los invitados, incrementa el número de ronda, reinicia los modos y el anuncio, y vuelve a la fase de entrada. Conserva saldos, premios, ajustes y encargado. Nadie conserva tablas de una ronda a otra.
-- **Terminar juego** (solo en la fase terminada): si la ronda no estaba cerrada, la cierra primero; marca el juego como terminado y muestra el ranking en la tele. Ya no se pueden jugar más rondas: el panel debe iniciar un juego nuevo.
+- **Terminar juego** (solo en la fase terminada): si la ronda no estaba cerrada, la cierra primero; marca el juego como terminado y muestra el ranking en la tele. Ya no se pueden jugar más rondas: hay que iniciar un juego nuevo desde el panel o desde el celular del encargado.
 - **Quitar anuncio de la tele**: en la fase terminada, el encargado puede quitar el mensaje ya pagado de la Llena.
-- **Comenzar juego nuevo** (solo en el panel, con doble confirmación): borra todas las tablas, devuelve el saldo de cada invitado a su saldo inicial, deja los premios en 0, pone la ronda en 1, limpia todas las marcas y vuelve a la fase de entrada. Conserva la lista de invitados, los ajustes y el encargado válido. Si el encargado ya no existe, asigna a Fredy si está registrado; si no, al invitado más antiguo.
+- **Comenzar juego nuevo** (desde el panel o desde el celular del encargado, en cualquier fase y con doble confirmación): borra todas las tablas, devuelve el saldo de cada invitado a su saldo inicial, deja los premios en 0, pone la ronda en 1, limpia todas las marcas y vuelve a la fase de entrada. Conserva la lista de invitados, los ajustes y el encargado válido. Si el encargado ya no existe, asigna a Fredy si está registrado; si no, al invitado más antiguo.
 - **Ranking**: muestra solo a los invitados con premios mayores que 0, ordenados por premios, luego por saldo y luego por nombre. La tele lo muestra como recuadro encima de todo cuando está activo en la fase terminada. El encargado puede mostrarlo u ocultarlo desde su celular.
 
 ## 10. Panel y encargado
@@ -108,6 +108,8 @@ En cada ronda solo se pueden reclamar los modos elegidos por el encargado; la Ll
 - El encargado es obligatorio y se elige entre los invitados registrados. El panel permite asignarlo o transferirlo a otro invitado en cualquier fase. Al agregar a Fredy cuando no hay encargado, el panel lo asigna automáticamente.
 - El precio de la tabla y los porcentajes solo se pueden cambiar en la fase de entrada o en la fase terminada. El paso de cartas, los segundos, las rimas, la voz y el reverso se pueden cambiar en cualquier fase.
 - El encargado debe entrar a la ronda como los demás para que su celular muestre el control. En su celular aparecen las acciones de cada fase: cerrar la entrada, confirmar modos, sacar cartas o pausar el tiempo, cerrar reclamos, terminar la ronda, pasar a la siguiente ronda, mostrar u ocultar el ranking, terminar el juego y quitar el anuncio de la Llena.
+- El celular del encargado tiene **Comenzar juego nuevo** en todas las fases, con doble confirmación.
+- **Toque especial de Fredy**: en el celular de Fredy, tocar su nombre en el saludo cinco veces seguidas (con menos de 2 segundos entre toques) activa o desactiva el marcado automático. Mientras está activo, sus tablas marcan solas las cartas que ya salieron y reclama Lotería o Llena cuando corresponde. El ajuste se recuerda solo en ese celular.
 - El reverso de las cartas se elige en el panel, del Reverso 1 al Reverso 5. La tele lo aplica al guardar.
 - Las acciones delicadas piden confirmación. «Comenzar juego nuevo» pide doble confirmación.
 

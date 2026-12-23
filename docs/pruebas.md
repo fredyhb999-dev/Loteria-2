@@ -22,11 +22,15 @@ Esta prueba se hace en vivo con 5 celulares y la pantalla grande. Primero se rev
 
 6. **Paso por tiempo.** En el panel cambia a **Por tiempo** con 10 o 15 segundos. La siguiente carta debe salir sola y la tele debe mostrar la cuenta. Prueba **Pausar carta** y **Reanudar carta**. Con un reclamo abierto, el reloj debe esperar; al cerrarlo, la siguiente carta debe salir enseguida.
 
-7. **Cierre de ronda.** Fredy oprime **Terminar ronda** y confirma. Revisa que el pozo que quedaba se reparta entre quienes compraron tablas, que las tablas se borren, que la tele quede limpia y que cada celular muestre el resultado. En el celular de Fredy deben aparecer **Mostrar ranking en la tele**, **Siguiente ronda**, **Terminar juego** y, si hay anuncio de Llena, **Quitar anuncio de la tele**.
+7. **Cierre de ronda.** Fredy oprime **Terminar ronda** y confirma. Revisa que el pozo que quedaba se reparta entre quienes compraron tablas, que las tablas se borren, que la tele quede limpia y que cada celular muestre el resultado. En el celular de Fredy deben aparecer **Mostrar ranking en la tele**, **Siguiente ronda**, **Terminar juego** y, si hay anuncio de Llena, **Quitar anuncio de la tele**. El botón **Comenzar juego nuevo** debe estar visible en todas las fases del control del encargado.
 
 8. **Siguiente ronda.** Fredy oprime **Siguiente ronda**. Todos deben volver a la pantalla de entrada, la tele debe mostrar otra vez el QR y el número de ronda debe subir. Los saldos, premios, ajustes y encargado se conservan; las tablas ya no están.
 
-9. **Juego nuevo.** En el panel oprime **Comenzar juego nuevo** y confirma las dos veces. Todos deben volver al saldo inicial, con premios en 0, ronda 1 y la entrada abierta.
+9. **Juego nuevo.** En el panel o en el celular del encargado oprime **Comenzar juego nuevo** y confirma las dos veces. Todos deben volver al saldo inicial, con premios en 0, ronda 1 y la entrada abierta.
+
+## Prueba opcional del toque de Fredy
+
+En el celular de Fredy, toca su nombre en el saludo cinco veces seguidas. Debe aparecer «Activado». Cuando salga una carta que esté en sus tablas, debe marcarse sola; si completa un modo activo o la Llena, debe reclamar solo. Cinco toques más lo desactivan y aparece «Desactivado».
 
 ## Prueba opcional de baraja agotada y Llena
 

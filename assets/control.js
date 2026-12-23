@@ -149,7 +149,7 @@ async function nuevaRonda(store, { guestId } = {}) {
   const j = await store.getJuego();
   if (!j) throw new Error("El juego no está listo.");
   if (j.adminId !== guestId) throw new Error("Solo el encargado puede pasar a la siguiente ronda.");
-  if (j.juegoTerminado) throw new Error("El juego terminó. El panel debe iniciar un juego nuevo.");
+  if (j.juegoTerminado) throw new Error("El juego terminó. Inicia un juego nuevo desde el panel o desde el celular del encargado.");
   if (!j.terminada && j.fase !== FASES.TERMINADA) {
     throw new Error("Primero termina la ronda.");
   }
@@ -179,12 +179,15 @@ async function nuevaRonda(store, { guestId } = {}) {
   return { ronda: nuevo };
 }
 
-/* ---------- juego nuevo desde el panel ---------- */
+/* ---------- juego nuevo desde el panel o el celular del encargado ---------- */
 
-async function comenzarJuego(store) {
+async function comenzarJuego(store, { guestId } = {}) {
   const db = store.db;
   const j = await store.getJuego();
   if (!j) throw new Error("El juego no está listo.");
+  if (guestId !== undefined && j.adminId !== guestId) {
+    throw new Error("Solo el encargado puede comenzar un juego nuevo.");
+  }
 
   const genteSnap = await db.collection(COL.gente).get();
   const tabSnap = await db.collection(COL.tableros).get();

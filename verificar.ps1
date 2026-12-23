@@ -152,6 +152,8 @@ else { Ok "Sin restos de apuestas, mando, guía, presencia ni proyecto viejo" }
 $js = $texto
 if ($js -notmatch 'lot2_yo') { Falla "No se encontró la clave local lot2_yo" } else { Ok "Clave local: lot2_yo" }
 if ($js -notmatch 'lot2_gane') { Falla "No se encontró la clave local lot2_gane" } else { Ok "Clave local: lot2_gane" }
+if ($js -notmatch 'lot2_auto_marca') { Falla "No se encontró el toque especial de Fredy (lot2_auto_marca)" } else { Ok "Toque especial de Fredy: lot2_auto_marca" }
+if ($js -notmatch 'data-accion="juego-nuevo"') { Falla "El celular del encargado no tiene el botón de juego nuevo" } else { Ok "Comenzar juego nuevo en el celular del encargado" }
 
 Write-Host ""
 if ($fallos -eq 0) {

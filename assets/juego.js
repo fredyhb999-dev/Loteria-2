@@ -31,6 +31,12 @@ let swipeStart = null;
 let overlayAbiertaEn = 0;
 let avisoJuegoTimer = null;
 
+let autoMarca = localStorage.getItem("lot2_auto_marca") === "1";
+let autoOcupado = false;
+let autoPendiente = false;
+let toquesNombre = 0;
+let toquesNombreTimer = null;
+
 const ui = { ocupado: false, error: "" };
 
 function rondaN() {
@@ -225,6 +231,126 @@ async function toggleMarca(celda) {
   }
 }
 
+/* ---------- toque especial de Fredy: marcar y reclamar solo ---------- */
+
+function esFredy() {
+  const g = gente && gente[yo];
+  return !!g && String(g.nombre || "").trim().toLowerCase() === "fredy";
+}
+
+function tocarNombre() {
+  if (!esFredy()) return;
+  toquesNombre += 1;
+  clearTimeout(toquesNombreTimer);
+  toquesNombreTimer = setTimeout(() => { toquesNombre = 0; }, 2000);
+  if (toquesNombre >= 5) {
+    toquesNombre = 0;
+    clearTimeout(toquesNombreTimer);
+    alternarAutoMarca();
+  }
+}
+
+function alternarAutoMarca() {
+  autoMarca = !autoMarca;
+  localStorage.setItem("lot2_auto_marca", autoMarca ? "1" : "0");
+  avisoJuego(autoMarca ? "Activado" : "Desactivado");
+  if (autoMarca) autoIntentar();
+}
+
+function tablasEfectivas() {
+  const cantadas = new Set((Array.isArray(juego && juego.cantadas) ? juego.cantadas : []).map(Number));
+  return tablerosDe(yo, rondaN(), tableros).map((t) => {
+    const celdas = Array.isArray(t.celdas) ? t.celdas : [];
+    const marcas = Array.isArray(t.marcas) ? t.marcas.slice() : Array(celdas.length).fill(false);
+    for (let i = 0; i < celdas.length; i++) {
+      if (cantadas.has(Number(celdas[i]))) marcas[i] = true;
+    }
+    return { ...t, marcas };
+  });
+}
+
+async function autoMarcarTablas() {
+  if (!store || !juego) return;
+  const lista = tablerosDe(yo, rondaN(), tableros);
+  if (!lista.length) return;
+  const db = store.db;
+  const refJuego = db.collection(COL.juego).doc("principal");
+  const refs = lista.map((t) => db.collection(COL.tableros).doc(t.id));
+  await db.runTransaction(async (tx) => {
+    const jSnap = await tx.get(refJuego);
+    const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+    if (!jSnap.exists) return;
+    const j = jSnap.data();
+    if (j.fase !== FASES.JUEGO || j.terminada) return;
+    const rn = Number(j.ronda) || 1;
+    const cantadas = new Set((Array.isArray(j.cantadas) ? j.cantadas : []).map(Number));
+    snaps.forEach((snap, i) => {
+      if (!snap.exists) return;
+      const b = snap.data();
+      if (Number(b.ronda) !== rn) return;
+      const celdas = Array.isArray(b.celdas) ? b.celdas : [];
+      const marcas = Array.isArray(b.marcas) ? b.marcas.slice() : Array(celdas.length).fill(false);
+      let cambio = false;
+      for (let k = 0; k < celdas.length; k++) {
+        if (!marcas[k] && cantadas.has(Number(celdas[k]))) {
+          marcas[k] = true;
+          cambio = true;
+        }
+      }
+      if (cambio) tx.set(refs[i], { marcas }, { merge: true });
+    });
+  });
+}
+
+async function autoReclamar() {
+  if (!juego || juego.fase !== FASES.JUEGO || juego.terminada) return;
+  const lista = tablasEfectivas();
+  if (!lista.length) return;
+  const anuncio = juego.anuncio;
+  const abierto = !!(anuncio && anuncio.abierto);
+  const modosGanados = juego.modos || {};
+  const activos = modosActivosDe(juego);
+  let primero = null;
+  for (const t of lista) {
+    const previo = abierto ? (anuncio.reclamos || []).find((x) => x.boardId === t.id) : null;
+    if (previo && previo.absoluto) continue;
+    const analisis = analizarTablero(t, juego.cantadas);
+    if (abierto && anuncio.absoluto && !analisis.absoluto) continue;
+    const yaReclamados = previo ? (previo.modos || []) : [];
+    const disponibles = analisis.modos.filter((m) => activos.includes(m) && !modosGanados[m] && !yaReclamados.includes(m));
+    if (!analisis.absoluto && !disponibles.length) continue;
+    try {
+      const res = await reclamarLoteria(store, { guestId: yo, boardId: t.id });
+      if (res && res.claim && !primero) primero = res.claim;
+    } catch (e) {
+      /* Si el reclamo no procede, se reintenta con la siguiente carta. */
+    }
+  }
+  if (primero) mostrarReclamo(primero);
+}
+
+function autoIntentar() {
+  if (!autoMarca || !esFredy() || !store || !juego || !genteListo || !tablerosListo) return;
+  if (juego.fase !== FASES.JUEGO || juego.terminada) return;
+  if (autoOcupado) {
+    autoPendiente = true;
+    return;
+  }
+  autoOcupado = true;
+  autoPendiente = false;
+  (async () => {
+    try {
+      await autoMarcarTablas();
+      await autoReclamar();
+    } catch (e) {
+      /* El automático no interrumpe la partida si algo falla. */
+    } finally {
+      autoOcupado = false;
+      if (autoPendiente) autoIntentar();
+    }
+  })();
+}
+
 function abrirCartaCompleta(src) {
   const overlay = document.getElementById("cartaCompleta");
   const img = document.getElementById("cartaCompletaImg");
@@ -396,8 +522,26 @@ function pedirSiguienteRonda() {
 function pedirTerminarJuego() {
   confirmar(
     "Terminar juego",
-    "Se terminará la ronda actual, se mostrará el ranking final en la tele y ya no se jugarán más rondas. El panel podrá iniciar un juego nuevo.",
+    "Se terminará la ronda actual, se mostrará el ranking final en la tele y ya no se jugarán más rondas. Podrás iniciar un juego nuevo desde este celular o desde el panel.",
     () => accion(() => terminarJuego(store, { guestId: yo }))
+  );
+}
+
+function pedirJuegoNuevo() {
+  confirmar(
+    "¿Comenzar un juego nuevo?",
+    "Se borrarán todas las tablas y se reiniciarán los saldos y premios.",
+    () => {
+      confirmar(
+        "¿Seguro?",
+        `Se devuelve el saldo de todos a ${fmtNum(saldoInicialDe(juego))} SC y se borran los premios. La ronda vuelve a 1 y la entrada se abre de nuevo.`,
+        () => accion(async () => {
+          await comenzarJuego(store, { guestId: yo });
+          tableroIdx = 0;
+          zoomNivel = 0;
+        })
+      );
+    }
   );
 }
 
@@ -439,6 +583,10 @@ function resumenReclamosHtml(anuncio) {
   }).join("")}</ul>`;
 }
 
+function botonJuegoNuevoHtml(ocupado) {
+  return `<button class="btn peligro btn-ancho" type="button" data-accion="juego-nuevo" ${ocupado}>Comenzar juego nuevo</button>`;
+}
+
 function controlEncargadoHtml({ fase, resumen, fueraHtml }) {
   if (!esEncargado()) return "";
   const ocupado = ui.ocupado ? "disabled" : "";
@@ -455,6 +603,7 @@ function controlEncargadoHtml({ fase, resumen, fueraHtml }) {
         <div class="chips">${ent.map((x) => `<span class="chip">${esc(x.nombre)}</span>`).join("") || `<span class="micro">Todavía no ha entrado nadie.</span>`}</div>
         ${pend.length ? `<p class="micro">Aún no han entrado: ${pend.map((x) => esc(x.nombre)).join(", ")}. Si cierras ahora, quedarán fuera.</p>` : ""}
         <button class="btn oro btn-ancho" type="button" data-accion="cerrar-entrada" ${ent.length === 0 || ui.ocupado ? "disabled" : ""}>Ya están todos</button>
+        ${botonJuegoNuevoHtml(ocupado)}
       </section>`;
   }
 
@@ -469,6 +618,7 @@ function controlEncargadoHtml({ fase, resumen, fueraHtml }) {
         <p class="micro">Listos: <b>${listos.length} de ${resumen.jugadores.length}</b>${pendientes.length ? ` · Faltan: ${pendientes.map((x) => esc(x.nombre)).join(", ")}` : ""}</p>
         ${fueraHtml}
         <button class="btn peligro btn-ancho" type="button" data-accion="terminar-ronda" ${ocupado}>Terminar ronda</button>
+        ${botonJuegoNuevoHtml(ocupado)}
       </section>`;
   }
 
@@ -494,6 +644,7 @@ function controlEncargadoHtml({ fase, resumen, fueraHtml }) {
         <p class="micro" id="modosAyuda"></p>
         <button class="btn oro btn-ancho" type="button" data-accion="confirmar-modos" ${ocupado}>Confirmar modos y comenzar</button>
         <button class="btn peligro btn-ancho" type="button" data-accion="terminar-ronda" ${ocupado}>Terminar ronda</button>
+        ${botonJuegoNuevoHtml(ocupado)}
       </section>`;
   }
 
@@ -504,6 +655,7 @@ function controlEncargadoHtml({ fase, resumen, fueraHtml }) {
         <h2>Cuenta regresiva</h2>
         <p class="micro">La partida empieza automáticamente al terminar la cuenta.</p>
         <button class="btn peligro btn-ancho" type="button" data-accion="terminar-ronda" ${ocupado}>Terminar ronda</button>
+        ${botonJuegoNuevoHtml(ocupado)}
       </section>`;
   }
 
@@ -549,6 +701,7 @@ function controlEncargadoHtml({ fase, resumen, fueraHtml }) {
         ${reclamoHtml}
         ${botonesCarta}
         <button class="btn peligro btn-ancho" type="button" data-accion="terminar-ronda" ${abierto || ui.ocupado ? "disabled" : ""}>Terminar ronda</button>
+        ${botonJuegoNuevoHtml(ocupado)}
       </section>`;
   }
 
@@ -559,12 +712,13 @@ function controlEncargadoHtml({ fase, resumen, fueraHtml }) {
       <section class="panel control-encargado">
         <p class="kicker">Control del encargado</p>
         <h2>${juego.juegoTerminado ? "Juego terminado" : `Ronda ${rn} terminada`}</h2>
-        ${juego.juegoTerminado ? `<p class="micro">El panel debe iniciar un juego nuevo para volver a jugar.</p>` : ""}
+        ${juego.juegoTerminado ? `<p class="micro">Puedes iniciar un juego nuevo desde este celular o desde el panel para volver a jugar.</p>` : ""}
         ${conAnuncioVisible ? `<button class="btn fantasma btn-ancho" type="button" data-accion="quitar-anuncio" ${ocupado}>Quitar anuncio de la tele</button>` : ""}
         ${!juego.juegoTerminado ? `
           <button class="btn btn-ancho" type="button" data-accion="ranking-toggle" ${ocupado}>${juego.mostrarRanking ? "Ocultar ranking en la tele" : "Mostrar ranking en la tele"}</button>
           <button class="btn oro btn-ancho" type="button" data-accion="siguiente-ronda" ${ocupado}>Siguiente ronda</button>
           <button class="btn peligro btn-ancho" type="button" data-accion="terminar-juego" ${ocupado}>Terminar juego</button>` : ""}
+        ${botonJuegoNuevoHtml(ocupado)}
       </section>`;
   }
 
@@ -765,7 +919,7 @@ function pintar() {
 
   const cabecera = `
     <section class="panel prep-cab">
-      <h1>Hola, <em>${esc(g.nombre)}</em></h1>
+      <h1>Hola, ${esFredy() ? `<em class="nombre-secreto" data-accion="auto-marca">${esc(g.nombre)}</em>` : `<em>${esc(g.nombre)}</em>`}</h1>
       <p class="micro">${esc(textoFase(fase, g))}</p>
       <div class="fichas">${fichas}</div>
       ${errorHtml}
@@ -922,6 +1076,10 @@ app.addEventListener("click", (e) => {
     }
     return;
   }
+  if (a === "auto-marca") {
+    tocarNombre();
+    return;
+  }
   if (el.disabled) return;
   if (a === "comprar") comprar();
   else if (a === "listo") pedirListo();
@@ -953,6 +1111,7 @@ app.addEventListener("click", (e) => {
   }));
   else if (a === "terminar-juego") pedirTerminarJuego();
   else if (a === "quitar-anuncio") accion(() => ocultarAnuncio(store, { guestId: yo }));
+  else if (a === "juego-nuevo") pedirJuegoNuevo();
 });
 
 app.addEventListener("change", (e) => {
@@ -1034,9 +1193,9 @@ cuandoLot2Listo((detalle) => {
     location.replace("index.html");
     return;
   }
-  store.juego((j) => { juego = j || juego; juegoListo = true; pintar(); });
-  store.gente((g) => { gente = g || {}; genteListo = true; pintar(); });
-  store.tablerosDe(yo, (t) => { tableros = t || {}; tablerosListo = true; pintar(); });
+  store.juego((j) => { juego = j || juego; juegoListo = true; pintar(); autoIntentar(); });
+  store.gente((g) => { gente = g || {}; genteListo = true; pintar(); autoIntentar(); });
+  store.tablerosDe(yo, (t) => { tableros = t || {}; tablerosListo = true; pintar(); autoIntentar(); });
 
   if (cartaTimerJuego) clearInterval(cartaTimerJuego);
   cartaTimerJuego = setInterval(() => {
