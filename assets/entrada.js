@@ -144,21 +144,16 @@ async function entrar(id) {
   errorEntrada = "";
   pintar();
   try {
-    const db = store.db;
-    const refJuego = db.collection(COL.juego).doc("principal");
-    const refGente = db.collection(COL.gente).doc(id);
-    await db.runTransaction(async (t) => {
-      const jSnap = await t.get(refJuego);
-      const gSnap = await t.get(refGente);
-      if (!jSnap.exists) throw new Error("El juego no está listo.");
-      if (!gSnap.exists) throw new Error("No encontramos ese nombre en la lista.");
-      if (jSnap.data().fase !== FASES.ENTRADA) throw new Error("La entrada ya cerró.");
-      t.set(refGente, {
+    await store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+      if (j.fase !== FASES.ENTRADA) throw new Error("La entrada ya cerró.");
+      if (!genteDelJuego(j)[id]) throw new Error("No encontramos ese nombre en la lista.");
+      const gente = cambiarGente(j, id, {
         entro: true,
-        entradoEn: Date.now(),
+        entradoEn: ahora,
         listo: false,
         fuera: false
-      }, { merge: true });
+      });
+      guardarJuegoEnTx(tx, ref, j, { gente });
     });
     localStorage.setItem("lot2_yo", id);
     yo = id;
@@ -173,14 +168,10 @@ async function entrar(id) {
 cuandoLot2Listo((detalle) => {
   store = detalle.store;
   juego = detalle.juego || null;
-  juegoListo = true;
   store.juego((j) => {
-    juego = j || juego;
+    if (j) juego = j;
+    gente = genteDelJuego(juego);
     juegoListo = true;
-    pintar();
-  });
-  store.gente((g) => {
-    gente = g || {};
     genteListo = true;
     pintar();
   });

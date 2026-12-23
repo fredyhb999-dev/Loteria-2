@@ -56,7 +56,7 @@
 - Mantener una carta 3 segundos la muestra a pantalla completa; otro toque regresa.
 - El zoom tiene cuatro pasos: 100 %, 150 %, 225 % y 325 %, y vuelve al 100 %. Con zoom se puede mover por la tabla.
 - Con el zoom al 100 %, un deslizamiento cambia de tabla en forma de carrusel, incluida la vuelta de la última a la primera.
-- Se pueden marcar como máximo 3 cartas que todavía no han salido, sumando todas las tablas del jugador en la ronda. Ese límite es por ronda y no se recupera aunque las cartas después salgan. Al intentar marcar otra sin salir, el celular avisa «Esa carta no ha salido» y no la marca. La verificación al reclamar sigue detectando errores y trampas.
+- Se pueden marcar como máximo 3 cartas que todavía no han salido, sumando todas las tablas del jugador en la ronda. Ese límite es por ronda y no se recupera aunque las cartas después salgan. Al intentar marcar otra sin salir, el celular avisa «Esa carta no ha salido» y no la marca. Al reclamar se envían todas las marcas de sus tablas y el servidor vuelve a validar el límite y los patrones.
 - Mientras hay un reclamo abierto, los demás pueden seguir marcando y reclamar con otra tabla.
 - Al terminar la ronda, las tablas dejan de mostrarse en los celulares y cada jugador ve el resultado.
 
@@ -76,6 +76,7 @@ En cada ronda solo se pueden reclamar los modos elegidos por el encargado; la Ll
 - Cada modo se puede ganar una sola vez por ronda. Cuando el encargado cierra el reclamo y paga, el modo queda pagado y se desactiva para todos.
 - Los reclamos de una carta siguen abiertos hasta que el encargado oprime «Cerrar reclamo y pagar».
 - El jugador que reclama ve en su celular, al instante, los modos que ganó; el monto se confirma cuando el encargado cierra el reclamo.
+- Cada reclamo válido nuevo hace sonar la fanfarria en la tele, también el segundo, el tercero y la Llena cuando el anuncio ya está abierto. Al recargar la tele no suena por reclamos anteriores; si llegan varios juntos, se escuchan en cola.
 - Si dos o más reclaman el mismo modo en el mismo reclamo, el premio se divide en partes iguales. Si sobra algún SnowCoin por el redondeo, se reparte de a uno en el orden de los reclamos.
 - Si una persona reclama dos modos, se le pagan los dos.
 - Si en un mismo reclamo abierto alguien logra la Llena, la Llena manda: no se paga ningún modo de ese reclamo y se avisa en la tele y en los celulares. Los reclamos de modos de ese anuncio quedan anulados.
@@ -125,7 +126,11 @@ En cada ronda solo se pueden reclamar los modos elegidos por el encargado; la Ll
 
 ## 12. Base técnica
 
-- Firestore del proyecto `loteria-2`, con colecciones `juego` (un documento `principal`), `gente` (un documento por invitado) y `tableros` (un documento por tabla).
+- Firestore del proyecto `loteria-2`. La partida, los ajustes, el anuncio y la lista de invitados viven en el documento `juego/principal` (campo `gente`). Los tableros viven en `tableros`, con un solo documento por jugador y ronda.
+- La colección `gente` solo se usa una vez para migrar los datos del modelo anterior; después queda vacía.
+- Las marcas de las cartas viven solo en memoria y en el almacenamiento local del celular de cada jugador. Marcar, desmarcar o revisar una carta no gasta lecturas ni escrituras en la base. Al reclamar se envían las marcas de todas las tablas propias y el servidor las valida junto con el máximo de 3 adelantos.
+- El documento de tablero de cada jugador se lee una sola vez en su celular (sin escucha permanente) y se borra por identificador al terminar la ronda o el juego. Al cambiar de ronda se borran todos los tableros.
+- Todas las pantallas escuchan un solo documento, `juego/principal`, mediante una conexión compartida por página. El panel no tiene controles en vivo y solo configura.
+- La tele controla el avance automático de la cuenta regresiva y del paso por tiempo; los celulares solo muestran la cuenta.
 - Las imágenes viven en el repositorio, no en Firebase Storage.
 - El QR de la tele apunta a la página de entrada desde donde se abrió la tele.
-- El celular de cada jugador solo escucha la partida, la lista de invitados y sus propias tablas. La tele y el panel no escuchan tablas.

@@ -16,9 +16,9 @@ Esta prueba se hace en vivo con 5 celulares y la pantalla grande. Primero se rev
 
 3. **Modos y cuenta.** En el celular de Fredy aparece el selector de modos. Marca algunos (o ninguno) y revisa los porcentajes y montos que se muestran. Al confirmar debe empezar la cuenta de 5 segundos en la tele y en los celulares, y luego salir la primera carta sola.
 
-4. **Juego manual.** Fredy saca varias cartas. Revisa la animación, la rima y la voz en la tele. Prueba **← Carta anterior** y **Siguiente carta →**. En un celular, marca cartas, prueba mantener una carta 3 segundos, el zoom y el deslizamiento entre tablas. Intenta marcar 4 cartas que no han salido: la cuarta debe avisar «Esa carta no ha salido» y no marcarse.
+4. **Juego manual.** Fredy saca varias cartas. Revisa la animación, la rima y la voz en la tele. Prueba **← Carta anterior** y **Siguiente carta →**. En un celular, marca cartas, prueba mantener una carta 3 segundos, el zoom y el deslizamiento entre tablas. Intenta marcar 4 cartas que no han salido: la cuarta debe avisar «Esa carta no ha salido» y no marcarse. Recarga el celular en plena partida y revisa que tus marcas siguen ahí.
 
-5. **Reclamo.** Antes de completar un modo, oprime **Lotería** para ver que lo rechaza. Cuando alguien complete un modo activo, que lo reclame: debe aparecer el anuncio en la tele y el aviso en su celular. Si otra persona también completa un modo, que reclame con su tabla. Fredy oprime **Cerrar reclamo y pagar**: revisa que los saldos y premios suban, que el modo quede como pagado y que la siguiente carta se pueda sacar.
+5. **Reclamo.** Antes de completar un modo, oprime **Lotería** para ver que lo rechaza. Cuando alguien complete un modo activo, que lo reclame: debe aparecer el anuncio en la tele, sonar la fanfarria y verse el aviso en su celular. Si otra persona también completa un modo, que lo reclame: debe sonar otra vez la fanfarria. Repite con un tercer reclamo y, si se puede, con una Llena mientras el anuncio siga abierto; la tele debe sonar en cada uno y no debe sonar al recargarla por reclamos ya existentes. Fredy oprime **Cerrar reclamo y pagar**: revisa que los saldos y premios suban, que el modo quede como pagado y que la siguiente carta se pueda sacar.
 
 6. **Paso por tiempo.** En el panel cambia a **Por tiempo** con 10 o 15 segundos. La siguiente carta debe salir sola y la tele debe mostrar la cuenta. Prueba **Pausar carta** y **Reanudar carta**. Con un reclamo abierto, el reloj debe esperar; al cerrarlo, la siguiente carta debe salir enseguida.
 
@@ -43,6 +43,6 @@ Si quieres ver los finales sin esperar a que salga solo:
 
 En la consola de Firebase del proyecto `loteria-2`, entra a **Firestore** y luego a **Uso**:
 
-- Solo deben existir las colecciones `juego`, `gente` y `tableros`.
-- No debe haber documentos de presencia ni de apuestas.
-- Las lecturas y escrituras deben mantenerse bajas durante toda la prueba, aunque haya varios celulares conectados.
+- Solo deben existir documentos en `juego` (el documento `principal`) y `tableros` (uno por jugador y ronda mientras hay tablas). La colección `gente` queda vacía después de migrar y ya no se usa.
+- No debe haber documentos de apuestas ni de otros servicios.
+- Para 20 rondas con 8 jugadores en 8 celulares, las lecturas deben quedar alrededor de 20,000 a 22,000 (cuota gratuita diaria: 50,000), las escrituras muy por debajo de 6,000 (cuota: 20,000) y los borrados alrededor de 160 (cuota: 20,000).

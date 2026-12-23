@@ -1,6 +1,8 @@
 /* ============================================================
    Lotería 2 · conexión con Firestore
-   Proyecto propio: loteria-2. Tres colecciones: juego, gente y tableros.
+   Proyecto propio: loteria-2. Colecciones: juego, gente y tableros.
+   El documento juego/principal guarda la partida y a los invitados;
+   tableros guarda un documento por jugador y ronda.
    ============================================================ */
 
 const FBCFG = {
@@ -24,92 +26,90 @@ function crearStoreFire() {
   const db = firebase.firestore();
 
   const refJuego = () => db.collection(COL.juego).doc("principal");
+  const refTablero = (guestId, ronda) => db.collection(COL.tableros).doc(idTablero(guestId, ronda));
 
-  const leerJuego = (cb) =>
+  let juegoActual;
+  const oyentesJuego = [];
+  let escuchaIniciada = false;
+  let primeraHecha = false;
+  let resolverPrimera;
+  let rechazarPrimera;
+  const primeraLectura = new Promise((res, rej) => {
+    resolverPrimera = res;
+    rechazarPrimera = rej;
+  });
+
+  function iniciarEscuchaJuego() {
+    if (escuchaIniciada) return;
+    escuchaIniciada = true;
     refJuego().onSnapshot(
-      (d) => cb(d.exists ? { id: d.id, ...d.data() } : null),
+      (d) => {
+        juegoActual = d.exists ? { id: d.id, ...d.data() } : null;
+        if (!primeraHecha) {
+          primeraHecha = true;
+          resolverPrimera(true);
+        }
+        oyentesJuego.slice().forEach((cb) => cb(juegoActual));
+      },
       (e) => {
         console.warn("Sin permiso para leer juego/principal", e.code);
-        cb(null);
+        if (!primeraHecha) {
+          primeraHecha = true;
+          rechazarPrimera(new Error(e.code || "sin-permiso"));
+          return;
+        }
+        oyentesJuego.slice().forEach((cb) => cb(null));
       }
     );
+  }
 
-  const leerGente = (cb) =>
-    db.collection(COL.gente).onSnapshot(
-      (snap) => {
-        const datos = {};
-        snap.forEach((d) => { datos[d.id] = { id: d.id, ...d.data() }; });
-        cb(datos);
-      },
-      (e) => {
-        console.warn("Sin permiso para leer gente", e.code);
-        cb({});
-      }
-    );
-
-  const leerTablerosDe = (dueno, cb) =>
-    db.collection(COL.tableros).where("dueno", "==", dueno).onSnapshot(
-      (snap) => {
-        const datos = {};
-        snap.forEach((d) => { datos[d.id] = { id: d.id, ...d.data() }; });
-        cb(datos);
-      },
-      (e) => {
-        console.warn("Sin permiso para leer tableros propios", e.code);
-        cb({});
-      }
-    );
-
-  const borrarConsulta = async (consulta) => {
-    const snap = await consulta.get();
-    if (!snap.size) return 0;
-    const batch = db.batch();
-    snap.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
-    return snap.size;
-  };
+  function escucharJuego(cb) {
+    oyentesJuego.push(cb);
+    iniciarEscuchaJuego();
+    if (juegoActual !== undefined) cb(juegoActual);
+  }
 
   return {
     modo: "firestore",
     db,
+    refJuego,
+    refTablero,
 
     async probar() {
-      await refJuego().get();
+      iniciarEscuchaJuego();
+      await Promise.race([
+        primeraLectura,
+        new Promise((_, mal) => setTimeout(() => mal(new Error("tiempo de espera")), 8000))
+      ]);
       return true;
     },
 
-    juego: leerJuego,
-    gente: leerGente,
-    tablerosDe: leerTablerosDe,
+    juego: escucharJuego,
 
-    async getJuego() {
+    async getJuego(forzar = false) {
+      if (!forzar && juegoActual !== undefined) return juegoActual;
       const d = await refJuego().get();
-      return d.exists ? { id: d.id, ...d.data() } : null;
+      const valor = d.exists ? { id: d.id, ...d.data() } : null;
+      juegoActual = valor;
+      return valor;
     },
 
     setJuego(datos) {
       return refJuego().set(datos, { merge: true });
     },
 
-    async getGente(id) {
-      const d = await db.collection(COL.gente).doc(id).get();
+    async getTablero(guestId, ronda) {
+      const d = await refTablero(guestId, ronda).get();
       return d.exists ? { id: d.id, ...d.data() } : null;
     },
 
-    setGente(id, datos) {
-      return db.collection(COL.gente).doc(id).set(datos, { merge: true });
-    },
-
-    borrarGente(id) {
-      return db.collection(COL.gente).doc(id).delete();
-    },
-
-    borrarTablerosDe(dueno) {
-      return borrarConsulta(db.collection(COL.tableros).where("dueno", "==", dueno));
-    },
-
-    borrarTodosTableros() {
-      return borrarConsulta(db.collection(COL.tableros));
+    transaccionJuego(fn) {
+      const ref = refJuego();
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error("El juego no está listo.");
+        return fn({ tx, ref, j: snap.data(), ahora: Date.now() });
+      });
     }
   };
 }
@@ -123,10 +123,7 @@ async function abrirStore() {
   }
 
   try {
-    await Promise.race([
-      store.probar(),
-      new Promise((_, mal) => setTimeout(() => mal(new Error("tiempo de espera")), 8000))
-    ]);
+    await store.probar();
     return store;
   } catch (e) {
     return { error: "sin-permiso", detalle: e.message || "La base de datos no acepta la conexión." };

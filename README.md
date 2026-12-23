@@ -5,7 +5,7 @@ Juego familiar de lotería mexicana con cartas personalizadas, SnowCoins y parti
 ## Cómo está armado
 
 - HTML, CSS y JavaScript directos, sin compilación.
-- Firebase Firestore del proyecto `loteria-2`, con tres colecciones: `juego`, `gente` y `tableros`.
+- Firebase Firestore del proyecto `loteria-2`: la partida y la lista de invitados viven en `juego/principal`; `tableros` guarda un documento por jugador y ronda. La colección `gente` solo se usa una vez para migrar datos anteriores.
 - Las 40 cartas, los fondos, los reversos, el reloj y el icono viven en `assets/`.
 - Las rimas de las cartas viven en `assets/rimas1.json` (sistema) y `assets/rimas2.json` (personal).
 
@@ -17,11 +17,11 @@ Juego familiar de lotería mexicana con cartas personalizadas, SnowCoins y parti
 | `juego.html` | Celular de cada jugador. En el del encargado aparece además el control de la partida. |
 | `tele.html` | Pantalla grande conectada por HDMI: QR, estado, cartas, anuncios y ranking. |
 | `panel.html` | Panel de configuración en la computadora: invitados, encargado y ajustes. No muestra ni controla la partida en vivo. |
-| `assets/nucleo.js` | Conexión con Firestore. |
-| `assets/datos.js` | Cartas, modos, patrones y reglas base. |
-| `assets/base.js` | Arranque y prueba de conexión. |
+| `assets/nucleo.js` | Conexión con Firestore y escucha compartida de la partida. |
+| `assets/datos.js` | Cartas, modos, patrones, reglas base y ayudantes de datos. |
+| `assets/base.js` | Arranque, prueba de conexión y migración del modelo anterior. |
 | `assets/entrada.js` | Entrada de invitados. |
-| `assets/preparacion.js` | Entrada, compra de tablas, listos, modos, cuenta regresiva, baraja y tiempo. |
+| `assets/preparacion.js` | Entrada, compra de tablas, listos, modos, cuenta regresiva, baraja y tiempo. (También se carga en la página de entrada para quitar la entrada de una persona.) |
 | `assets/ganadores.js` | Verificación de Lotería, reclamos, premios y anuncios. |
 | `assets/control.js` | Ranking, terminar ronda, terminar juego, siguiente ronda y juego nuevo. |
 | `assets/juego.js` | Pantalla del jugador y control integrado del encargado. |

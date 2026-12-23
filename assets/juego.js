@@ -7,17 +7,18 @@ const app = document.getElementById("app");
 
 let store = null;
 let gente = {};
-let tableros = {};
+let misTablas = [];
 let juego = null;
 let genteListo = false;
 let tablerosListo = false;
 let juegoListo = false;
 let yo = localStorage.getItem("lot2_yo") || null;
 
+let claveTableros = "";
+let lecturaEnCurso = "";
+
 let cuentaTimer = null;
-let avanzandoCuenta = false;
 let cartaTimerJuego = null;
-let avanzandoCartaJuego = false;
 
 let seleccionModosUI = null;
 let tableroIdx = 0;
@@ -41,6 +42,107 @@ let toquesNombreTimer = null;
 const AUTO_RECLAMO_ESPERA_MS = 3000;
 
 const ui = { ocupado: false, error: "" };
+
+function claveTableroDe(j) {
+  return `${Number(j && j.creada) || 0}:${yo || ""}:${Number(j && j.ronda) || 1}`;
+}
+
+function marcaKeyDe(j) {
+  return `lot2_marcas_${Number(j && j.creada) || 0}_${yo || ""}_${Number(j && j.ronda) || 1}`;
+}
+
+function cantadasDeJuego() {
+  return new Set((Array.isArray(juego && juego.cantadas) ? juego.cantadas : []).map(Number));
+}
+
+function leerMarcasGuardadas() {
+  try {
+    const raw = localStorage.getItem(marcaKeyDe(juego));
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    return obj && typeof obj === "object" ? obj : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function guardarMarcasLocales() {
+  if (!juego) return;
+  try {
+    const obj = {};
+    for (const t of misTablas) obj[t.seq] = (t.marcas || []).map(Boolean);
+    localStorage.setItem(marcaKeyDe(juego), JSON.stringify(obj));
+  } catch (e) {}
+}
+
+function normalizarTablasDoc(doc, ronda) {
+  if (!doc || !Array.isArray(doc.tablas)) return [];
+  const guardadas = leerMarcasGuardadas();
+  const baseId = idTablero(yo, ronda);
+  const lista = doc.tablas
+    .filter((t) => t && Array.isArray(t.celdas))
+    .slice()
+    .sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
+  return lista.map((t, i) => {
+    const seq = Number(t.seq) || (i + 1);
+    const celdas = t.celdas.map(Number);
+    const guardada = guardadas && Array.isArray(guardadas[seq]) ? guardadas[seq] : null;
+    let marcas;
+    if (guardada && guardada.length === celdas.length) marcas = guardada.map(Boolean);
+    else if (Array.isArray(t.marcas) && t.marcas.length === celdas.length) marcas = t.marcas.map(Boolean);
+    else marcas = Array(celdas.length).fill(false);
+    return {
+      id: `${baseId}#${seq}`,
+      seq,
+      celdas,
+      precio: Number(t.precio) || 0,
+      compradaEn: Number(t.compradaEn) || 0,
+      marcas
+    };
+  });
+}
+
+function asegurarTablero(j) {
+  if (!j || !yo || !store) return;
+  const clave = claveTableroDe(j);
+  if (claveTableros && claveTableros !== clave) {
+    claveTableros = "";
+    misTablas = [];
+  }
+  if (lecturaEnCurso && lecturaEnCurso !== clave) lecturaEnCurso = "";
+  const g = gente[yo];
+  const fase = j.fase;
+  const necesitaLeer = !!(g && g.entro && !g.fuera && !j.juegoTerminado &&
+    [FASES.TABLAS, FASES.MODOS, FASES.CUENTA, FASES.JUEGO].includes(fase));
+  if (!necesitaLeer) {
+    lecturaEnCurso = "";
+    claveTableros = "";
+    if (misTablas.length) misTablas = [];
+    tablerosListo = true;
+    return;
+  }
+  if (claveTableros === clave || lecturaEnCurso === clave) return;
+  const rn = Number(j.ronda) || 1;
+  lecturaEnCurso = clave;
+  tablerosListo = false;
+  misTablas = [];
+  store.getTablero(yo, rn).then((doc) => {
+    if (lecturaEnCurso !== clave) return;
+    lecturaEnCurso = "";
+    claveTableros = clave;
+    misTablas = normalizarTablasDoc(doc, rn);
+    tablerosListo = true;
+    pintar();
+    autoIntentar();
+  }).catch(() => {
+    if (lecturaEnCurso !== clave) return;
+    lecturaEnCurso = "";
+    claveTableros = clave;
+    misTablas = [];
+    tablerosListo = true;
+    pintar();
+  });
+}
 
 function rondaN() {
   return Number(juego && juego.ronda) || 1;
@@ -164,74 +266,43 @@ function juegoTableroHtml(misTableros, rn, fueraHtml) {
 }
 
 function cambiarTablero(delta) {
-  const lista = tablerosDe(yo, rondaN(), tableros);
+  const lista = misTablas;
   if (lista.length < 2) return;
   tableroIdx = (tableroIdx + delta + lista.length) % lista.length;
   zoomNivel = 0;
   pintar();
 }
 
-/* ---------- marcas ---------- */
+/* ---------- marcas locales ---------- */
 
-function aplicarMarca({ idx, celdas, marcas, cantadas, adelantosPropios, adelantosOtras, max = 3 }) {
-  const marcando = !marcas[idx];
-  const sinSalir = marcando && !cantadas.has(Number(celdas[idx]));
-  if (sinSalir && adelantosPropios + adelantosOtras >= max) {
-    return { bloqueada: true, marcas, adelantos: adelantosPropios };
+function contarAdelantos(lista, cantadas) {
+  let total = 0;
+  for (const t of lista) {
+    const celdas = Array.isArray(t.celdas) ? t.celdas : [];
+    const marcas = Array.isArray(t.marcas) ? t.marcas : [];
+    for (let i = 0; i < celdas.length; i++) {
+      if (marcas[i] && !cantadas.has(Number(celdas[i]))) total += 1;
+    }
   }
-  const nuevas = marcas.slice();
-  nuevas[idx] = !nuevas[idx];
-  return {
-    bloqueada: false,
-    marcas: nuevas,
-    adelantos: adelantosPropios + (sinSalir ? 1 : 0)
-  };
+  return total;
 }
 
-async function toggleMarca(celda) {
+function toggleMarca(celda) {
   if (!enJuegoActual) return;
   const idx = Number(celda.dataset.celda);
-  const lista = tablerosDe(yo, rondaN(), tableros);
-  const t = lista[tableroIdx];
-  if (!t) return;
-  const db = store.db;
-  const refJuego = db.collection(COL.juego).doc("principal");
-  const refs = lista.map((tab) => db.collection(COL.tableros).doc(tab.id));
-  const pos = lista.findIndex((tab) => tab.id === t.id);
-  let bloqueada = false;
-  try {
-    await db.runTransaction(async (tx) => {
-      bloqueada = false;
-      const jSnap = await tx.get(refJuego);
-      const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
-      if (!jSnap.exists) throw new Error("El juego no está listo.");
-      if (!snaps[pos] || !snaps[pos].exists) throw new Error("No encontramos tu tabla.");
-      const j = jSnap.data();
-      if (j.fase !== FASES.JUEGO || j.terminada) throw new Error("La ronda ya no está en juego.");
-      const b = snaps[pos].data();
-      const celdas = Array.isArray(b.celdas) ? b.celdas : [];
-      const marcas = Array.isArray(b.marcas) ? b.marcas.slice() : Array(celdas.length).fill(false);
-      const cantadas = new Set((Array.isArray(j.cantadas) ? j.cantadas : []).map(Number));
-      let otras = 0;
-      for (let i = 0; i < snaps.length; i++) {
-        if (i !== pos && snaps[i] && snaps[i].exists) otras += Number(snaps[i].data().adelantos) || 0;
-      }
-      const res = aplicarMarca({
-        idx, celdas, marcas, cantadas,
-        adelantosPropios: Number(b.adelantos) || 0,
-        adelantosOtras: otras
-      });
-      if (res.bloqueada) {
-        bloqueada = true;
-        return;
-      }
-      tx.set(refs[pos], { marcas: res.marcas, adelantos: res.adelantos }, { merge: true });
-    });
-    if (bloqueada) avisoJuego("Esa carta no ha salido.");
-  } catch (e) {
-    ui.error = e.message || "No se pudo marcar la carta.";
-    pintar();
+  const t = misTablas[tableroIdx];
+  if (!t || !Array.isArray(t.celdas) || idx < 0 || idx >= t.celdas.length) return;
+  const cantadas = cantadasDeJuego();
+  const marcas = Array.isArray(t.marcas) ? t.marcas.slice() : Array(t.celdas.length).fill(false);
+  const marcando = !marcas[idx];
+  if (marcando && !cantadas.has(Number(t.celdas[idx])) && contarAdelantos(misTablas, cantadas) >= 3) {
+    avisoJuego("Esa carta no ha salido.");
+    return;
   }
+  marcas[idx] = !marcas[idx];
+  t.marcas = marcas;
+  guardarMarcasLocales();
+  pintar();
 }
 
 /* ---------- toque especial de Fredy: marcar y reclamar solo ---------- */
@@ -262,8 +333,8 @@ function alternarAutoMarca() {
 }
 
 function tablasEfectivas() {
-  const cantadas = new Set((Array.isArray(juego && juego.cantadas) ? juego.cantadas : []).map(Number));
-  return tablerosDe(yo, rondaN(), tableros).map((t) => {
+  const cantadas = cantadasDeJuego();
+  return misTablas.map((t) => {
     const celdas = Array.isArray(t.celdas) ? t.celdas : [];
     const marcas = Array.isArray(t.marcas) ? t.marcas.slice() : Array(celdas.length).fill(false);
     for (let i = 0; i < celdas.length; i++) {
@@ -273,37 +344,29 @@ function tablasEfectivas() {
   });
 }
 
-async function autoMarcarTablas() {
-  if (!store || !juego) return;
-  const lista = tablerosDe(yo, rondaN(), tableros);
-  if (!lista.length) return;
-  const db = store.db;
-  const refJuego = db.collection(COL.juego).doc("principal");
-  const refs = lista.map((t) => db.collection(COL.tableros).doc(t.id));
-  await db.runTransaction(async (tx) => {
-    const jSnap = await tx.get(refJuego);
-    const snaps = await Promise.all(refs.map((r) => tx.get(r)));
-    if (!jSnap.exists) return;
-    const j = jSnap.data();
-    if (j.fase !== FASES.JUEGO || j.terminada) return;
-    const rn = Number(j.ronda) || 1;
-    const cantadas = new Set((Array.isArray(j.cantadas) ? j.cantadas : []).map(Number));
-    snaps.forEach((snap, i) => {
-      if (!snap.exists) return;
-      const b = snap.data();
-      if (Number(b.ronda) !== rn) return;
-      const celdas = Array.isArray(b.celdas) ? b.celdas : [];
-      const marcas = Array.isArray(b.marcas) ? b.marcas.slice() : Array(celdas.length).fill(false);
-      let cambio = false;
-      for (let k = 0; k < celdas.length; k++) {
-        if (!marcas[k] && cantadas.has(Number(celdas[k]))) {
-          marcas[k] = true;
-          cambio = true;
-        }
-      }
-      if (cambio) tx.set(refs[i], { marcas }, { merge: true });
-    });
+function marcasPayload(lista) {
+  return (lista || []).map((t) => {
+    const celdas = Array.isArray(t.celdas) ? t.celdas : [];
+    return celdas.map((_, i) => !!(t.marcas && t.marcas[i]));
   });
+}
+
+function autoMarcarLocal() {
+  if (!juego || juego.fase !== FASES.JUEGO || juego.terminada) return false;
+  const cantadas = cantadasDeJuego();
+  let cambio = false;
+  for (const t of misTablas) {
+    const celdas = Array.isArray(t.celdas) ? t.celdas : [];
+    if (!Array.isArray(t.marcas)) t.marcas = Array(celdas.length).fill(false);
+    for (let k = 0; k < celdas.length; k++) {
+      if (!t.marcas[k] && cantadas.has(Number(celdas[k]))) {
+        t.marcas[k] = true;
+        cambio = true;
+      }
+    }
+  }
+  if (cambio) guardarMarcasLocales();
+  return cambio;
 }
 
 async function autoReclamar() {
@@ -325,7 +388,7 @@ async function autoReclamar() {
     const disponibles = analisis.modos.filter((m) => activos.includes(m) && !modosGanados[m] && !yaReclamados.includes(m));
     if (!analisis.absoluto && !disponibles.length) continue;
     try {
-      const res = await reclamarLoteria(store, { guestId: yo, boardId: t.id });
+      const res = await reclamarLoteria(store, { guestId: yo, seq: t.seq, marcas: marcasPayload(lista) });
       if (res && res.claim && !primero) primero = res.claim;
     } catch (e) {
       /* Si el reclamo no procede, se reintenta con la siguiente carta. */
@@ -393,25 +456,15 @@ function programarAutoReclamo() {
 }
 
 function autoIntentar() {
-  if (!autoMarca || !esFredy() || !store || !juego || !genteListo || !tablerosListo) return;
+  if (!autoMarca || !esFredy() || !store || !juego || !tablerosListo) return;
   if (juego.fase !== FASES.JUEGO || juego.terminada) return;
+  const cambio = autoMarcarLocal();
+  if (cambio) pintar();
   if (autoOcupado) {
     autoPendiente = true;
     return;
   }
-  autoOcupado = true;
-  autoPendiente = false;
-  (async () => {
-    try {
-      await autoMarcarTablas();
-      programarAutoReclamo();
-    } catch (e) {
-      /* El automático no interrumpe la partida si algo falla. */
-    } finally {
-      autoOcupado = false;
-      if (autoPendiente) autoIntentar();
-    }
-  })();
+  programarAutoReclamo();
 }
 
 function abrirCartaCompleta(src) {
@@ -425,14 +478,46 @@ function abrirCartaCompleta(src) {
 
 /* ---------- reclamos y modales ---------- */
 
+function motivoRechazoReclamo(t) {
+  if (!juego || juego.fase !== FASES.JUEGO) return "La ronda no está en juego.";
+  if (juego.terminada) return "La ronda ya terminó.";
+  const g = gente[yo];
+  if (!g || !g.entro) return "No estás dentro de esta ronda.";
+  if (g.fuera) return "Estás fuera de la ronda.";
+  const baraja = Array.isArray(juego.baraja) ? juego.baraja : [];
+  const vista = juego.vista != null ? Number(juego.vista) : -1;
+  const carta = vista >= 0 && vista < baraja.length ? baraja[vista] : null;
+  if (carta == null) return "Todavía no hay una carta cantada.";
+  const analisis = analizarTablero(t, juego.cantadas);
+  const modosGanados = juego.modos || {};
+  const activos = modosActivosDe(juego);
+  const disponibles = analisis.modos.filter((m) => activos.includes(m) && !modosGanados[m]);
+  if (!analisis.absoluto && !disponibles.length) return motivoReclamo(analisis, modosGanados, activos);
+  const a = juego.anuncio;
+  const abierto = !!(a && a.abierto);
+  if (abierto && a.absoluto && !analisis.absoluto) return "La Llena se impuso en esta carta.";
+  const previo = abierto ? (a.reclamos || []).find((x) => x.boardId === t.id) : null;
+  if (previo) {
+    if (previo.absoluto) return "Ya reclamaste con esta tabla.";
+    if (!analisis.absoluto) {
+      const previos = previo.modos || [];
+      const agregados = disponibles.filter((m) => !previos.includes(m));
+      if (!agregados.length) return "Ya reclamaste con esta tabla.";
+    }
+  }
+  return "";
+}
+
 async function reclamar() {
   if (!enJuegoActual) return;
-  const lista = tablerosDe(yo, rondaN(), tableros);
+  const lista = misTablas;
   const t = lista[tableroIdx];
   if (!t) return;
   let res = null;
   await accion(async () => {
-    res = await reclamarLoteria(store, { guestId: yo, boardId: t.id });
+    const motivo = motivoRechazoReclamo(t);
+    if (motivo) throw new Error(motivo);
+    res = await reclamarLoteria(store, { guestId: yo, seq: t.seq, marcas: marcasPayload(lista) });
   });
   if (res && res.claim) mostrarReclamo(res.claim);
   else if (ui.error) avisoJuego(ui.error);
@@ -520,14 +605,28 @@ async function accion(fn) {
 /* ---------- acciones del jugador ---------- */
 
 async function comprar() {
-  await accion(() => comprarTabla(store, { guestId: yo, celdas: repartirTabla() }));
+  await accion(async () => {
+    const res = await comprarTabla(store, { guestId: yo, celdas: repartirTabla() });
+    const tabla = res.tabla;
+    const celdas = Array.isArray(tabla.celdas) ? tabla.celdas.map(Number) : [];
+    misTablas = [...misTablas, {
+      id: `${res.boardId}#${Number(tabla.seq)}`,
+      seq: Number(tabla.seq),
+      celdas,
+      precio: Number(tabla.precio) || 0,
+      compradaEn: Number(tabla.compradaEn) || 0,
+      marcas: Array(celdas.length).fill(false)
+    }];
+    claveTableros = claveTableroDe(juego);
+    tablerosListo = true;
+  });
 }
 
 function pedirListo() {
   confirmar(
     "¿Ya terminaste de comprar?",
     "Ya no podrás comprar más tablas en esta ronda. La partida empieza cuando todos los que están dentro estén listos.",
-    () => accion(() => marcarListo(store, { guestId: yo, ids: Object.keys(gente) }))
+    () => accion(() => marcarListo(store, { guestId: yo }))
   );
 }
 
@@ -535,7 +634,7 @@ function pedirNoJuego() {
   confirmar(
     "No jugar esta ronda",
     "No jugarás esta ronda y no se te devuelve el dinero de tus tablas.",
-    () => accion(() => salirDeRonda(store, { guestId: yo, ids: Object.keys(gente), motivo: "no-juego" }))
+    () => accion(() => salirDeRonda(store, { guestId: yo, motivo: "no-juego" }))
   );
 }
 
@@ -806,10 +905,6 @@ function programarCuenta() {
     }
     const restante = Math.max(0, Math.ceil(((Number(juego.cuentaHasta) || 0) - Date.now()) / 1000));
     el.textContent = restante;
-    if (restante <= 0 && !avanzandoCuenta) {
-      avanzandoCuenta = true;
-      avanzarCuenta(store).catch(() => {}).finally(() => { avanzandoCuenta = false; });
-    }
   };
   tick();
   cuentaTimer = setInterval(tick, 250);
@@ -911,7 +1006,7 @@ function pintar() {
   const fase = faseActual();
   if (fase !== FASES.MODOS) seleccionModosUI = null;
   const esAdmin = esEncargado();
-  const misTableros = tablerosDe(yo, rn, tableros);
+  const misTableros = misTablas;
   const precio = precioTablaDe(juego);
   const max = maxTablasDe(juego);
   const saldo = Number(g.saldo) || 0;
@@ -1256,26 +1351,19 @@ cuandoLot2Listo((detalle) => {
     location.replace("index.html");
     return;
   }
-  store.juego((j) => { juego = j || juego; juegoListo = true; pintar(); autoIntentar(); });
-  store.gente((g) => { gente = g || {}; genteListo = true; pintar(); autoIntentar(); });
-  store.tablerosDe(yo, (t) => { tableros = t || {}; tablerosListo = true; pintar(); autoIntentar(); });
+  store.juego((j) => {
+    juego = j || juego;
+    gente = genteDelJuego(juego);
+    juegoListo = !!juego;
+    genteListo = !!juego;
+    asegurarTablero(juego);
+    pintar();
+    autoIntentar();
+  });
 
   if (cartaTimerJuego) clearInterval(cartaTimerJuego);
   cartaTimerJuego = setInterval(() => {
     actualizarRestante();
-    if (!store || !juego || !esEncargado()) return;
-    if (juego.modoCarta !== "tiempo" || juego.fase !== FASES.JUEGO || juego.terminada) return;
-    if (juego.anuncio && juego.anuncio.abierto) return;
-    if (juego.cartaPausada) return;
-    if (avanzandoCartaJuego) return;
-    const baraja = Array.isArray(juego.baraja) ? juego.baraja : [];
-    const indice = Number(juego.indice) || 0;
-    const vista = juego.vista != null ? Number(juego.vista) : -1;
-    if (vista >= 0 && indice >= baraja.length && vista >= indice - 1) return;
-    const proxima = Number(juego.proximaCartaEn) || 0;
-    if (proxima && Date.now() < proxima) return;
-    avanzandoCartaJuego = true;
-    avanzarPorTiempo(store).catch(() => {}).finally(() => { avanzandoCartaJuego = false; });
   }, 1000);
 
   pintar();

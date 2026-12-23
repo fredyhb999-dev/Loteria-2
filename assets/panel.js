@@ -65,11 +65,11 @@ function adminActual() {
   return id && gente[id] ? { id, ...gente[id] } : null;
 }
 
-function idUnico(nombre) {
+function idUnico(nombre, mapa = gente) {
   const base = claveNombre(nombre);
   let id = base;
   let n = 2;
-  while (gente[id]) id = `${base}-${n++}`;
+  while (mapa[id]) id = `${base}-${n++}`;
   return id;
 }
 
@@ -258,23 +258,40 @@ async function agregarInvitado(e) {
   ocupado = true;
   pintar();
   try {
-    const id = idUnico(nombre);
-    await store.setGente(id, {
-      nombre,
-      saldo: saldoInicialDe(juego),
-      premios: 0,
-      entro: false,
-      listo: false,
-      fuera: false,
-      tablerosRonda: 0,
-      rondaTableros: 0,
-      creado: Date.now()
+    const r = await store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+      const fase = j.fase || FASES.ENTRADA;
+      if (fase !== FASES.ENTRADA && fase !== FASES.TERMINADA) {
+        throw new Error("Los invitados solo se pueden agregar en la entrada o cuando la ronda terminó.");
+      }
+      const actual = genteDelJuego(j);
+      const existe = Object.values(actual).some((g) => claveNombre(g.nombre) === claveNombre(nombre));
+      if (existe) throw new Error("Ya existe un invitado con ese nombre.");
+      const id = idUnico(nombre, actual);
+      const genteNueva = {
+        ...actual,
+        [id]: {
+          nombre,
+          saldo: saldoInicialDe(j),
+          premios: 0,
+          entro: false,
+          listo: false,
+          fuera: false,
+          tablerosRonda: 0,
+          rondaTableros: 0,
+          aportado: 0,
+          creado: ahora
+        }
+      };
+      const datos = { gente: genteNueva };
+      if (!j.adminId && claveNombre(nombre) === "fredy") {
+        datos.adminId = id;
+        datos.adminEn = ahora;
+      }
+      guardarJuegoEnTx(tx, ref, j, datos);
+      return { id, nombre };
     });
-    if (!juego.adminId && claveNombre(nombre) === "fredy") {
-      await store.setJuego({ adminId: id, adminEn: Date.now() });
-    }
     if (input) input.value = "";
-    avisoEn("avisoPanel", `${nombre} se agregó a la lista.`, "ok");
+    avisoEn("avisoPanel", `${r.nombre} se agregó a la lista.`, "ok");
   } catch (err) {
     avisoEn("avisoPanel", err.message || "No se pudo agregar.", "error");
   }
@@ -290,9 +307,27 @@ async function quitarInvitado(id) {
   ocupado = true;
   pintar();
   try {
-    await store.borrarTablerosDe(id);
-    await store.borrarGente(id);
-    if (juego.adminId === id) await store.setJuego({ adminId: null, adminEn: Date.now() });
+    await store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+      const fase = j.fase || FASES.ENTRADA;
+      if (fase !== FASES.ENTRADA && fase !== FASES.TERMINADA) {
+        throw new Error("Los invitados solo se pueden quitar en la entrada o cuando la ronda terminó.");
+      }
+      const mapa = { ...genteDelJuego(j) };
+      const actual = mapa[id];
+      if (!actual) return false;
+      delete mapa[id];
+      const rn = Number(j.ronda) || 1;
+      if (fase !== FASES.TERMINADA && Number(actual.rondaTableros) === rn && (Number(actual.tablerosRonda) || 0) > 0) {
+        tx.delete(store.refTablero(id, rn));
+      }
+      const datos = { gente: mapa };
+      if (j.adminId === id) {
+        datos.adminId = null;
+        datos.adminEn = ahora;
+      }
+      guardarJuegoEnTx(tx, ref, j, datos);
+      return true;
+    });
     avisoEn("avisoPanel", `${g.nombre} salió de la lista.`, "ok");
   } catch (err) {
     avisoEn("avisoPanel", err.message || "No se pudo quitar.", "error");
@@ -309,11 +344,29 @@ async function vaciarLista() {
   ocupado = true;
   pintar();
   try {
-    for (const id of ids) {
-      await store.borrarTablerosDe(id);
-      await store.borrarGente(id);
-    }
-    if (juego.adminId) await store.setJuego({ adminId: null, adminEn: Date.now() });
+    await store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+      const fase = j.fase || FASES.ENTRADA;
+      if (fase !== FASES.ENTRADA && fase !== FASES.TERMINADA) {
+        throw new Error("Los invitados solo se pueden quitar en la entrada o cuando la ronda terminó.");
+      }
+      const mapa = genteDelJuego(j);
+      if (!Object.keys(mapa).length) return false;
+      const rn = Number(j.ronda) || 1;
+      if (fase !== FASES.TERMINADA) {
+        for (const [id, g] of Object.entries(mapa)) {
+          if (Number(g.rondaTableros) === rn && (Number(g.tablerosRonda) || 0) > 0) {
+            tx.delete(store.refTablero(id, rn));
+          }
+        }
+      }
+      const datos = { gente: {} };
+      if (j.adminId) {
+        datos.adminId = null;
+        datos.adminEn = ahora;
+      }
+      guardarJuegoEnTx(tx, ref, j, datos);
+      return true;
+    });
     avisoEn("avisoPanel", "La lista quedó vacía.", "ok");
   } catch (err) {
     avisoEn("avisoPanel", err.message || "No se pudo vaciar la lista.", "error");
@@ -334,7 +387,10 @@ async function asignarEncargado() {
   ocupado = true;
   pintar();
   try {
-    await store.setJuego({ adminId: id, adminEn: Date.now() });
+    await store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+      if (!genteDelJuego(j)[id]) throw new Error("Ese invitado ya no está en la lista.");
+      guardarJuegoEnTx(tx, ref, j, { adminId: id, adminEn: ahora });
+    });
     avisoEn("avisoPanel", `Encargado: ${gente[id].nombre}.`, "ok");
   } catch (err) {
     avisoEn("avisoPanel", err.message || "No se pudo asignar.", "error");
@@ -565,20 +621,21 @@ if (btnCopiar) btnCopiar.addEventListener("click", copiarEnlace);
 cuandoLot2Listo((detalle) => {
   store = detalle.store;
   juego = detalle.juego || null;
+  gente = genteDelJuego(juego);
   juegoListo = !!juego;
+  genteListo = !!juego;
   const urlEl = $("#urlEntrada");
   if (urlEl) urlEl.textContent = urlEntrada();
   cargarAjustes(true);
 
   store.juego((j) => {
-    juego = j || juego;
+    if (j) {
+      juego = j;
+      gente = genteDelJuego(j);
+    }
     juegoListo = true;
-    cargarAjustes();
-    pintar();
-  });
-  store.gente((g) => {
-    gente = g || {};
     genteListo = true;
+    cargarAjustes();
     pintar();
   });
   pintar();

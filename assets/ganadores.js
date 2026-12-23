@@ -84,34 +84,54 @@ function motivoReclamo(analisis, modosGanados, activos) {
 
 /* ---------- reclamar Lotería ---------- */
 
-async function reclamarLoteria(store, { guestId, boardId }) {
-  const db = store.db;
-  const refJuego = db.collection(COL.juego).doc("principal");
-  const refTablero = db.collection(COL.tableros).doc(boardId);
-  const refGente = db.collection(COL.gente).doc(guestId);
-
-  return db.runTransaction(async (t) => {
-    const jSnap = await t.get(refJuego);
-    const bSnap = await t.get(refTablero);
-    const gSnap = await t.get(refGente);
-    if (!jSnap.exists || !bSnap.exists || !gSnap.exists) {
-      throw new Error("Falta información de la ronda.");
+function validarMarcasReclamo(tablas, marcas, cantadas, seqReclamada) {
+  if (!Array.isArray(marcas) || marcas.length < tablas.length) {
+    throw new Error("Falta la información de tus marcas.");
+  }
+  const setCantadas = new Set((cantadas || []).map(Number));
+  let adelantos = 0;
+  let reclamada = null;
+  for (let i = 0; i < tablas.length; i++) {
+    const t = tablas[i] || {};
+    const celdas = Array.isArray(t.celdas) ? t.celdas : [];
+    const m = marcas[i];
+    if (!Array.isArray(m) || m.length !== celdas.length || m.some((v) => typeof v !== "boolean")) {
+      throw new Error("Las marcas de tus tablas no son válidas.");
     }
-    const j = jSnap.data();
+    for (let k = 0; k < celdas.length; k++) {
+      if (m[k] && !setCantadas.has(Number(celdas[k]))) adelantos += 1;
+    }
+    if (Number(t.seq) === Number(seqReclamada)) reclamada = { ...t, marcas: m };
+  }
+  if (adelantos > 3) throw new Error("Solo puedes marcar hasta 3 cartas que no han salido en la ronda.");
+  if (!reclamada) throw new Error("No encontramos tu tabla.");
+  return reclamada;
+}
+
+async function reclamarLoteria(store, { guestId, seq, marcas }) {
+  return store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+    const rondaN = Number(j.ronda) || 1;
+    const refTablero = store.refTablero(guestId, rondaN);
+    const bSnap = await tx.get(refTablero);
+    if (!bSnap.exists) throw new Error("Falta información de la ronda.");
     const b = bSnap.data();
-    const g = gSnap.data();
+    const g = genteDelJuego(j)[guestId];
+    if (!g) throw new Error("Falta información de la ronda.");
 
     if (j.fase !== FASES.JUEGO) throw new Error("La ronda no está en juego.");
     if (j.terminada) throw new Error("La ronda ya terminó.");
     if (b.dueno !== guestId) throw new Error("Esa tabla no es tuya.");
-    if (Number(b.ronda) !== Number(j.ronda)) throw new Error("La tabla no es de esta ronda.");
+    if (Number(b.ronda) !== rondaN) throw new Error("La tabla no es de esta ronda.");
     if (!g.entro) throw new Error("No estás dentro de esta ronda.");
     if (g.fuera) throw new Error("Estás fuera de la ronda.");
+
+    const tablas = Array.isArray(b.tablas) ? b.tablas : [];
+    const tabla = validarMarcasReclamo(tablas, marcas, j.cantadas, seq);
 
     const carta = j.baraja && j.vista != null ? j.baraja[j.vista] : null;
     if (carta == null) throw new Error("Todavía no hay una carta cantada.");
 
-    const analisis = analizarTablero(b, j.cantadas);
+    const analisis = analizarTablero(tabla, j.cantadas);
     const modosGanados = j.modos || {};
     const activos = modosActivosDe(j);
     const disponibles = analisis.modos.filter((m) => activos.includes(m) && !modosGanados[m]);
@@ -125,42 +145,53 @@ async function reclamarLoteria(store, { guestId, boardId }) {
     }
 
     const claim = {
-      boardId,
+      id: "rl-" + ahora.toString(36) + "-" + Math.random().toString(36).slice(2, 6),
+      boardId: `${idTablero(guestId, rondaN)}#${Number(seq)}`,
+      seq: Number(seq),
       dueno: guestId,
       nombre: g.nombre || "Invitado",
       modos: analisis.absoluto ? [] : disponibles,
       absoluto: !!analisis.absoluto,
       carta: Number(carta),
-      en: Date.now()
+      en: ahora
     };
 
     const base = anuncio && anuncio.abierto
       ? anuncio
       : {
-        id: "an-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
+        id: "an-" + ahora.toString(36) + "-" + Math.random().toString(36).slice(2, 6),
         abierto: true,
         carta: Number(carta),
-        creada: Date.now(),
+        creada: ahora,
         absoluto: false,
         reclamos: [],
         pozoBase: pozoOriginalDeRonda(j)
       };
 
     const reclamos = [...(base.reclamos || [])];
-    const previoIdx = reclamos.findIndex((x) => x.boardId === boardId);
+    const previoIdx = reclamos.findIndex((x) => x.boardId === claim.boardId);
     if (previoIdx >= 0) {
       const previo = reclamos[previoIdx];
       if (previo.absoluto) throw new Error("Ya reclamaste con esta tabla.");
       if (claim.absoluto) {
         reclamos[previoIdx] = {
-          ...previo, modos: [], absoluto: true, carta: claim.carta, en: claim.en
+          ...previo,
+          id: claim.id,
+          modos: [],
+          absoluto: true,
+          carta: claim.carta,
+          en: claim.en
         };
       } else {
         const previos = previo.modos || [];
         const agregados = claim.modos.filter((m) => !previos.includes(m));
         if (!agregados.length) throw new Error("Ya reclamaste con esta tabla.");
         reclamos[previoIdx] = {
-          ...previo, modos: [...previos, ...agregados], carta: claim.carta, en: claim.en
+          ...previo,
+          id: claim.id,
+          modos: [...previos, ...agregados],
+          carta: claim.carta,
+          en: claim.en
         };
       }
     } else {
@@ -174,10 +205,10 @@ async function reclamarLoteria(store, { guestId, boardId }) {
       reclamos
     };
 
-    t.set(refJuego, {
+    guardarJuegoEnTx(tx, ref, j, {
       anuncio: nuevo,
       pozoBase: Number(nuevo.pozoBase) || 0
-    }, { merge: true });
+    });
 
     return { anuncio: nuevo, claim };
   });
@@ -272,45 +303,33 @@ function calcularPremios(juego) {
 /* ---------- cerrar el anuncio y pagar ---------- */
 
 async function cerrarAnuncio(store, { guestId }) {
-  const db = store.db;
-  const refJuego = db.collection(COL.juego).doc("principal");
-  const refAdmin = db.collection(COL.gente).doc(guestId);
-
-  return db.runTransaction(async (t) => {
-    const jSnap = await t.get(refJuego);
-    const aSnap = await t.get(refAdmin);
-    if (!jSnap.exists || !aSnap.exists) throw new Error("El juego no está listo.");
-    const j = jSnap.data();
+  return store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
     if (j.adminId !== guestId) throw new Error("Solo el encargado puede cerrar el reclamo.");
     if (j.fase !== FASES.JUEGO) throw new Error("La ronda no está en juego.");
     if (!j.anuncio || !j.anuncio.abierto) throw new Error("No hay un reclamo abierto.");
 
     const res = calcularPremios(j);
     if (!res) throw new Error("No se pudo calcular el premio.");
-    const ids = res.ganadores.map((g) => g.id);
-    const refs = {};
-    const docs = {};
-    for (const id of ids) {
-      const ref = db.collection(COL.gente).doc(id);
-      refs[id] = ref;
-      const s = await t.get(ref);
-      if (!s.exists) throw new Error("Falta un ganador en la lista.");
-      docs[id] = s.data();
+    const gente = { ...genteDelJuego(j) };
+    for (const g of res.ganadores) {
+      if (!gente[g.id]) throw new Error("Falta un ganador en la lista.");
+    }
+    for (const g of res.ganadores) {
+      const actual = gente[g.id];
+      gente[g.id] = {
+        ...actual,
+        saldo: (Number(actual.saldo) || 0) + g.total,
+        premios: (Number(actual.premios) || 0) + g.total
+      };
     }
 
-    const ahora = Date.now();
     const resultado = { ...res, abierto: false, cerradaEn: ahora };
     const anuncio = { ...j.anuncio, abierto: false, resultado };
 
-    for (const g of res.ganadores) {
-      t.set(refs[g.id], {
-        saldo: (Number(docs[g.id].saldo) || 0) + g.total,
-        premios: (Number(docs[g.id].premios) || 0) + g.total
-      }, { merge: true });
-    }
-
     if (res.terminada) {
-      t.set(refJuego, {
+      const rn = Number(j.ronda) || 1;
+      for (const id of idsTablerosDeRonda(j)) tx.delete(store.refTablero(id, rn));
+      guardarJuegoEnTx(tx, ref, j, {
         fase: FASES.TERMINADA,
         terminada: true,
         terminadaPor: "llena",
@@ -318,18 +337,20 @@ async function cerrarAnuncio(store, { guestId }) {
         pozo: 0,
         modos: res.modosNuevos,
         ganadorAbsoluto: res.ganadores,
-        anuncio
-      }, { merge: true });
+        anuncio,
+        gente
+      });
     } else {
       const reinicio = j.modoCarta === "tiempo" && !j.cartaPausada
         ? { proximaCartaEn: ahora }
         : {};
-      t.set(refJuego, {
+      guardarJuegoEnTx(tx, ref, j, {
         pozo: res.pozoFinal,
         modos: res.modosNuevos,
         anuncio,
+        gente,
         ...reinicio
-      }, { merge: true });
+      });
     }
 
     return { resultado, pozo: res.pozoFinal, modos: res.modosNuevos };
@@ -337,21 +358,13 @@ async function cerrarAnuncio(store, { guestId }) {
 }
 
 async function ocultarAnuncio(store, { guestId }) {
-  const db = store.db;
-  const refJuego = db.collection(COL.juego).doc("principal");
-  const refAdmin = db.collection(COL.gente).doc(guestId);
-
-  return db.runTransaction(async (t) => {
-    const jSnap = await t.get(refJuego);
-    const aSnap = await t.get(refAdmin);
-    if (!jSnap.exists || !aSnap.exists) throw new Error("El juego no está listo.");
-    const j = jSnap.data();
+  return store.transaccionJuego(async ({ tx, ref, j }) => {
     if (j.adminId !== guestId) throw new Error("Solo el encargado puede quitar el anuncio.");
     const a = j.anuncio;
     if (!a) throw new Error("No hay un anuncio que quitar.");
     if (a.abierto) throw new Error("Primero cierra el reclamo.");
     if (!a.resultado || !a.resultado.absoluto) throw new Error("No hay un mensaje que quitar.");
-    t.set(refJuego, { anuncio: { ...a, oculto: true } }, { merge: true });
+    guardarJuegoEnTx(tx, ref, j, { anuncio: { ...a, oculto: true } });
     return true;
   });
 }

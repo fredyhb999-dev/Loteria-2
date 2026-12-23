@@ -23,6 +23,10 @@ let ultimaCartaClave = "";
 let rimaToken = 0;
 let audioCtx = null;
 let ultimoAnuncioId = "";
+let anuncioVigenteId = null;
+let reclamosConocidos = new Set();
+let reclamosTeleIniciados = false;
+let fanfarriaSiguienteEn = 0;
 let fuegosRaf = 0;
 let fuegosParticulas = [];
 
@@ -133,13 +137,14 @@ function sonarFanfarria() {
     const ctx = audioCtx;
     if (ctx.state === "suspended") ctx.resume();
     const ahora = ctx.currentTime;
+    const inicio = Math.max(ahora, fanfarriaSiguienteEn);
     const notas = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
     notas.forEach((f, i) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
       o.type = "triangle";
       o.frequency.value = f;
-      const t = ahora + i * 0.16;
+      const t = inicio + i * 0.16;
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.18, t + 0.03);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
@@ -148,7 +153,29 @@ function sonarFanfarria() {
       o.start(t);
       o.stop(t + 0.34);
     });
+    fanfarriaSiguienteEn = inicio + notas.length * 0.16 + 0.12;
   } catch (e) {}
+}
+
+function procesarReclamosTele() {
+  const a = juego && juego.anuncio;
+  const idAnuncio = a ? String(a.id || "") : "";
+  if (idAnuncio !== anuncioVigenteId) {
+    anuncioVigenteId = idAnuncio;
+    reclamosConocidos = new Set();
+  }
+  const reclamos = (a && Array.isArray(a.reclamos)) ? a.reclamos : [];
+  for (const x of reclamos) {
+    if (!x) continue;
+    const clave = x.id
+      ? String(x.id)
+      : `${x.boardId || ""}|${x.dueno || ""}|${x.en || ""}|${x.absoluto ? "A" : ""}|${(x.modos || []).join(",")}`;
+    if (reclamosConocidos.has(clave)) continue;
+    reclamosConocidos.add(clave);
+    if (!reclamosTeleIniciados) continue;
+    sonarFanfarria();
+  }
+  reclamosTeleIniciados = true;
 }
 
 function iniciarFuegos(duracion = 4500) {
@@ -289,7 +316,6 @@ function pintarAnuncio() {
   if (a.id !== ultimoAnuncioId) {
     ultimoAnuncioId = a.id;
     iniciarFuegos(4500);
-    sonarFanfarria();
   }
 }
 
@@ -558,6 +584,7 @@ function programarCuenta() {
 
 function pintar() {
   if (!juegoListo || !genteListo || !juego) return;
+  procesarReclamosTele();
   const rn = Number(juego.ronda) || 1;
   const resumen = resumenListos(gente, rn);
   const total = Object.keys(gente || {}).length;
@@ -629,16 +656,17 @@ cuandoLot2Listo((detalle) => {
   store = detalle.store;
   juego = detalle.juego || null;
   juegoListo = !!juego;
+  gente = genteDelJuego(juego);
+  genteListo = !!juego;
   aplicarAjustesTele(juego);
   store.juego((j) => {
-    juego = j || juego;
-    juegoListo = true;
+    if (j) {
+      juego = j;
+      gente = genteDelJuego(j);
+    }
+    juegoListo = !!juego;
+    genteListo = !!juego;
     aplicarAjustesTele(juego);
-    pintar();
-  });
-  store.gente((g) => {
-    gente = g || {};
-    genteListo = true;
     pintar();
   });
   pintar();

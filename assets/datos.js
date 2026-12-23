@@ -10,6 +10,7 @@ const APP = {
 };
 
 const TOTAL_CARTAS = 40;
+const MODELO_DATOS = 2;
 const CARTAS = Array.from({ length: TOTAL_CARTAS }, (_, i) => {
   const n = i + 1;
   return { n, archivo: String(n).padStart(2, "0") + ".jpg" };
@@ -84,7 +85,9 @@ function juegoInicial() {
   return {
     app: APP.nombre,
     version: APP.version,
+    modelo: MODELO_DATOS,
     creada: Date.now(),
+    gente: {},
     fase: FASES.ENTRADA,
     adminId: null,
     ronda: 1,
@@ -116,6 +119,45 @@ function juegoInicial() {
     mostrarRanking: false,
     rankingActualizado: 0
   };
+}
+
+function idTablero(guestId, ronda) {
+  return `r${Number(ronda) || 1}-${guestId}`;
+}
+
+function genteDelJuego(juego) {
+  const g = juego && juego.gente;
+  return g && typeof g === "object" ? g : {};
+}
+
+function cambiarGente(juego, id, cambios) {
+  const gente = { ...genteDelJuego(juego) };
+  const actual = { ...(gente[id] || {}) };
+  for (const [clave, valor] of Object.entries(cambios || {})) {
+    if (valor === undefined) delete actual[clave];
+    else actual[clave] = valor;
+  }
+  gente[id] = actual;
+  return gente;
+}
+
+function guardarJuegoEnTx(tx, ref, j, cambios) {
+  const doc = { ...(j || {}) };
+  for (const [clave, valor] of Object.entries(cambios || {})) {
+    if (valor === undefined) delete doc[clave];
+    else doc[clave] = valor;
+  }
+  for (const clave of Object.keys(doc)) {
+    if (doc[clave] === undefined) delete doc[clave];
+  }
+  tx.set(ref, doc);
+}
+
+function idsTablerosDeRonda(juego) {
+  const rn = Number(juego && juego.ronda) || 1;
+  return Object.entries(genteDelJuego(juego))
+    .filter(([, g]) => Number(g.rondaTableros) === rn && (Number(g.tablerosRonda) || 0) > 0)
+    .map(([id]) => id);
 }
 
 function patronesDe(modo) {

@@ -22,7 +22,7 @@ function rankingDe(gente, soloGanadores = false) {
 }
 
 function campoBorrado() {
-  return firebase.firestore.FieldValue.delete();
+  return undefined;
 }
 
 const CAMPOS_DE_RONDA = [
@@ -56,31 +56,16 @@ function limpiarJuegoParaRonda(juego, rondaN) {
   return datos;
 }
 
-/* ---------- terminar ronda ---------- */
-
-async function terminarRonda(store, { guestId, motivo = "manual" } = {}) {
-  const db = store.db;
-  const j = await store.getJuego();
-  if (!j) throw new Error("El juego no está listo.");
-  if (j.adminId !== guestId) throw new Error("Solo el encargado puede terminar la ronda.");
-  if (j.terminada) throw new Error("La ronda ya terminó.");
-  if (j.anuncio && j.anuncio.abierto) throw new Error("Cierra el reclamo antes de terminar la ronda.");
-  if (![FASES.TABLAS, FASES.MODOS, FASES.CUENTA, FASES.JUEGO].includes(j.fase)) {
-    throw new Error("La ronda no se puede terminar ahora.");
-  }
-
+function cierreRondaDatos(j, ahora) {
   const rondaN = Number(j.ronda) || 1;
-  const tabSnap = await db.collection(COL.tableros).where("ronda", "==", rondaN).get();
-  const genteSnap = await db.collection(COL.gente).get();
-  const boards = tabSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
+  const gente = { ...genteDelJuego(j) };
   const contrib = {};
   let total = 0;
-  for (const b of boards) {
-    if (Number(b.rondaCompra) !== rondaN) continue;
-    const precio = Number(b.precio) || 0;
-    contrib[b.dueno] = (contrib[b.dueno] || 0) + precio;
-    total += precio;
+  for (const [id, g] of Object.entries(gente)) {
+    const c = Number(g.rondaTableros) === rondaN ? (Number(g.aportado) || 0) : 0;
+    if (c <= 0) continue;
+    contrib[id] = c;
+    total += c;
   }
 
   const pot = Number(j.pozo) || 0;
@@ -98,134 +83,172 @@ async function terminarRonda(store, { guestId, motivo = "manual" } = {}) {
     }
   }
 
-  const batch = db.batch();
   const devolucion = [];
   for (const p of pagos) {
-    const doc = genteSnap.docs.find((d) => d.id === p.id);
-    if (!doc) continue;
-    const g = doc.data();
-    batch.set(doc.ref, { saldo: (Number(g.saldo) || 0) + p.monto }, { merge: true });
+    if (!gente[p.id]) continue;
+    const g = gente[p.id];
+    gente[p.id] = { ...g, saldo: (Number(g.saldo) || 0) + p.monto };
     devolucion.push({ id: p.id, nombre: g.nombre || "Invitado", monto: p.monto });
   }
-  for (const b of boards) {
-    batch.delete(db.collection(COL.tableros).doc(b.id));
-  }
-  const ahora = Date.now();
-  batch.set(db.collection(COL.juego).doc("principal"), {
-    fase: FASES.TERMINADA,
-    terminada: true,
-    terminadaPor: motivo,
-    terminadaEn: ahora,
-    pozo: 0,
-    devolucion,
-    anuncio: j.anuncio ? { ...j.anuncio, abierto: false } : null
-  }, { merge: true });
-  await batch.commit();
-  return { pagos: devolucion, pot, total };
+  return { gente, devolucion, pot, total };
+}
+
+/* ---------- terminar ronda ---------- */
+
+async function terminarRonda(store, { guestId, motivo = "manual" } = {}) {
+  return store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+    if (j.adminId !== guestId) throw new Error("Solo el encargado puede terminar la ronda.");
+    if (j.terminada) throw new Error("La ronda ya terminó.");
+    if (j.anuncio && j.anuncio.abierto) throw new Error("Cierra el reclamo antes de terminar la ronda.");
+    if (![FASES.TABLAS, FASES.MODOS, FASES.CUENTA, FASES.JUEGO].includes(j.fase)) {
+      throw new Error("La ronda no se puede terminar ahora.");
+    }
+
+    const rondaN = Number(j.ronda) || 1;
+    const cierre = cierreRondaDatos(j, ahora);
+    for (const id of idsTablerosDeRonda(j)) tx.delete(store.refTablero(id, rondaN));
+    guardarJuegoEnTx(tx, ref, j, {
+      fase: FASES.TERMINADA,
+      terminada: true,
+      terminadaPor: motivo,
+      terminadaEn: ahora,
+      pozo: 0,
+      devolucion: cierre.devolucion,
+      anuncio: j.anuncio ? { ...j.anuncio, abierto: false } : null,
+      gente: cierre.gente
+    });
+    return { pagos: cierre.devolucion, pot: cierre.pot, total: cierre.total };
+  });
 }
 
 /* ---------- terminar juego ---------- */
 
 async function terminarJuego(store, { guestId } = {}) {
-  const j = await store.getJuego();
-  if (!j) throw new Error("El juego no está listo.");
-  if (j.adminId !== guestId) throw new Error("Solo el encargado puede terminar el juego.");
-  if (!j.terminada) {
-    await terminarRonda(store, { guestId, motivo: "terminar-juego" });
-  }
-  await store.setJuego({
-    fase: FASES.TERMINADA,
-    juegoTerminado: true,
-    mostrarRanking: true,
-    terminadaEn: Date.now()
+  return store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+    if (j.adminId !== guestId) throw new Error("Solo el encargado puede terminar el juego.");
+    if (j.terminada) {
+      guardarJuegoEnTx(tx, ref, j, {
+        fase: FASES.TERMINADA,
+        juegoTerminado: true,
+        mostrarRanking: true,
+        terminadaEn: ahora
+      });
+      return true;
+    }
+
+    if (j.anuncio && j.anuncio.abierto) throw new Error("Cierra el reclamo antes de terminar la ronda.");
+    if (![FASES.TABLAS, FASES.MODOS, FASES.CUENTA, FASES.JUEGO].includes(j.fase)) {
+      throw new Error("La ronda no se puede terminar ahora.");
+    }
+
+    const rondaN = Number(j.ronda) || 1;
+    const cierre = cierreRondaDatos(j, ahora);
+    for (const id of idsTablerosDeRonda(j)) tx.delete(store.refTablero(id, rondaN));
+    guardarJuegoEnTx(tx, ref, j, {
+      fase: FASES.TERMINADA,
+      terminada: true,
+      terminadaPor: "terminar-juego",
+      terminadaEn: ahora,
+      juegoTerminado: true,
+      mostrarRanking: true,
+      pozo: 0,
+      devolucion: cierre.devolucion,
+      anuncio: j.anuncio ? { ...j.anuncio, abierto: false } : null,
+      gente: cierre.gente
+    });
+    return true;
   });
-  return true;
 }
 
 /* ---------- nueva ronda ---------- */
 
 async function nuevaRonda(store, { guestId } = {}) {
-  const db = store.db;
-  const j = await store.getJuego();
-  if (!j) throw new Error("El juego no está listo.");
-  if (j.adminId !== guestId) throw new Error("Solo el encargado puede pasar a la siguiente ronda.");
-  if (j.juegoTerminado) throw new Error("El juego terminó. Inicia un juego nuevo desde el panel o desde el celular del encargado.");
-  if (!j.terminada && j.fase !== FASES.TERMINADA) {
-    throw new Error("Primero termina la ronda.");
-  }
+  return store.transaccionJuego(async ({ tx, ref, j }) => {
+    if (j.adminId !== guestId) throw new Error("Solo el encargado puede pasar a la siguiente ronda.");
+    if (j.juegoTerminado) throw new Error("El juego terminó. Inicia un juego nuevo desde el panel o desde el celular del encargado.");
+    if (!j.terminada && j.fase !== FASES.TERMINADA) {
+      throw new Error("Primero termina la ronda.");
+    }
 
-  const rondaN = Number(j.ronda) || 1;
-  const nuevo = rondaN + 1;
-  const genteSnap = await db.collection(COL.gente).get();
-  const tabSnap = await db.collection(COL.tableros).get();
-  const batch = db.batch();
-
-  tabSnap.forEach((d) => batch.delete(d.ref));
-  genteSnap.forEach((d) => {
-    batch.set(d.ref, {
-      entro: false,
-      listo: false,
-      fuera: false,
-      tablerosRonda: 0,
-      rondaTableros: nuevo,
-      entradoEn: campoBorrado(),
-      listoEn: campoBorrado(),
-      fueraEn: campoBorrado(),
-      motivoFuera: campoBorrado()
-    }, { merge: true });
+    const rondaN = Number(j.ronda) || 1;
+    const nuevo = rondaN + 1;
+    const nuevaGente = {};
+    for (const [id, g] of Object.entries(genteDelJuego(j))) {
+      const datos = {
+        ...g,
+        entro: false,
+        listo: false,
+        fuera: false,
+        tablerosRonda: 0,
+        rondaTableros: nuevo,
+        aportado: 0
+      };
+      delete datos.entradoEn;
+      delete datos.listoEn;
+      delete datos.fueraEn;
+      delete datos.motivoFuera;
+      nuevaGente[id] = datos;
+    }
+    guardarJuegoEnTx(tx, ref, j, {
+      ...limpiarJuegoParaRonda(j, nuevo),
+      gente: nuevaGente
+    });
+    return { ronda: nuevo };
   });
-  batch.set(db.collection(COL.juego).doc("principal"), limpiarJuegoParaRonda(j, nuevo), { merge: true });
-  await batch.commit();
-  return { ronda: nuevo };
 }
 
 /* ---------- juego nuevo desde el panel o el celular del encargado ---------- */
 
 async function comenzarJuego(store, { guestId } = {}) {
-  const db = store.db;
-  const j = await store.getJuego();
-  if (!j) throw new Error("El juego no está listo.");
-  if (guestId !== undefined && j.adminId !== guestId) {
-    throw new Error("Solo el encargado puede comenzar un juego nuevo.");
-  }
+  return store.transaccionJuego(async ({ tx, ref, j, ahora }) => {
+    if (guestId !== undefined && j.adminId !== guestId) {
+      throw new Error("Solo el encargado puede comenzar un juego nuevo.");
+    }
 
-  const genteSnap = await db.collection(COL.gente).get();
-  const tabSnap = await db.collection(COL.tableros).get();
-  const invitados = genteSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const ids = invitados.map((g) => g.id);
+    const invitados = Object.entries(genteDelJuego(j)).map(([id, g]) => ({ id, ...g }));
+    const ids = invitados.map((g) => g.id);
+    let adminId = j.adminId && ids.includes(j.adminId) ? j.adminId : null;
+    if (!adminId) {
+      const fredy = invitados.find((g) => claveNombre(g.nombre) === "fredy");
+      const primero = invitados.slice().sort((a, b) =>
+        (Number(a.creado) || 0) - (Number(b.creado) || 0) ||
+        String(a.nombre || "").localeCompare(String(b.nombre || ""), "es", { sensitivity: "base" })
+      )[0];
+      adminId = (fredy && fredy.id) || (primero && primero.id) || null;
+    }
 
-  let adminId = j.adminId && ids.includes(j.adminId) ? j.adminId : null;
-  if (!adminId) {
-    const fredy = invitados.find((g) => claveNombre(g.nombre) === "fredy");
-    const primero = invitados.slice().sort((a, b) =>
-      (Number(a.creado) || 0) - (Number(b.creado) || 0) ||
-      String(a.nombre || "").localeCompare(String(b.nombre || ""), "es", { sensitivity: "base" })
-    )[0];
-    adminId = (fredy && fredy.id) || (primero && primero.id) || null;
-  }
+    const saldoInicial = saldoInicialDe(j);
+    const nuevaGente = {};
+    for (const [id, g] of Object.entries(genteDelJuego(j))) {
+      const datos = {
+        ...g,
+        saldo: saldoInicial,
+        premios: 0,
+        entro: false,
+        listo: false,
+        fuera: false,
+        tablerosRonda: 0,
+        rondaTableros: 0,
+        aportado: 0
+      };
+      delete datos.entradoEn;
+      delete datos.listoEn;
+      delete datos.fueraEn;
+      delete datos.motivoFuera;
+      nuevaGente[id] = datos;
+    }
 
-  const saldoInicial = saldoInicialDe(j);
-  const batch = db.batch();
-  tabSnap.forEach((d) => batch.delete(d.ref));
-  genteSnap.forEach((d) => {
-    batch.set(d.ref, {
-      saldo: saldoInicial,
-      premios: 0,
-      entro: false,
-      listo: false,
-      fuera: false,
-      tablerosRonda: 0,
-      rondaTableros: 0,
-      entradoEn: campoBorrado(),
-      listoEn: campoBorrado(),
-      fueraEn: campoBorrado(),
-      motivoFuera: campoBorrado()
-    }, { merge: true });
+    if (j.fase !== FASES.TERMINADA) {
+      const rondaN = Number(j.ronda) || 1;
+      for (const id of idsTablerosDeRonda(j)) tx.delete(store.refTablero(id, rondaN));
+    }
+
+    guardarJuegoEnTx(tx, ref, j, {
+      ...limpiarJuegoParaRonda(j, 1),
+      gente: nuevaGente,
+      adminId,
+      creada: ahora
+    });
+    return true;
   });
-  batch.set(db.collection(COL.juego).doc("principal"), {
-    ...limpiarJuegoParaRonda(j, 1),
-    adminId
-  }, { merge: true });
-  await batch.commit();
-  return true;
 }

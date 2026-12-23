@@ -66,6 +66,6 @@ El celular y la laptop deben estar en la misma red. Si el celular no abre la pá
 
 ## 7. Si algo deja de conectar
 
-- Revisa que las reglas de Firestore del proyecto `loteria-2` sigan permitiendo leer y escribir en `juego`, `gente` y `tableros`.
+- Revisa que las reglas de Firestore del proyecto `loteria-2` sigan permitiendo leer y escribir en `juego`, `gente` y `tableros` (la colección `gente` se conserva en las reglas para la migración).
 - El archivo `firestore.rules` del proyecto tiene el texto que ya publicaste.
 - La app muestra «No hay conexión con la base» cuando Firestore no acepta la conexión.
